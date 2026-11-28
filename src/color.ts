@@ -123,3 +123,34 @@ export const COLOR_PRESETS: readonly ColorPreset[] = [
 		display: { red: 255, green: 255, blue: 255 },
 	},
 ]
+
+/**
+ * Presets for AWW strings (amber, warm white, cool white). The controller takes the same three channels as RGB, so
+ * red is amber, green is warm white and blue is cool white. Checked on a Twinkly Pro with AWW LEDs.
+ */
+export const AWW_COLOR_PRESETS: readonly ColorPreset[] = [
+	{
+		id: 'aww_amber',
+		label: 'Amber',
+		color: { red: 255, green: 0, blue: 0 },
+		display: { red: 255, green: 176, blue: 0 },
+	},
+	{
+		id: 'aww_warm_white',
+		label: 'Warm white',
+		color: { red: 0, green: 255, blue: 0 },
+		display: { red: 255, green: 190, blue: 110 },
+	},
+	{
+		id: 'aww_neutral_white',
+		label: 'Neutral white',
+		color: { red: 0, green: 255, blue: 110 },
+		display: { red: 240, green: 230, blue: 210 },
+	},
+	{
+		id: 'aww_cool_white',
+		label: 'Cool white',
+		color: { red: 0, green: 0, blue: 255 },
+		display: { red: 190, green: 205, blue: 255 },
+	},
+]

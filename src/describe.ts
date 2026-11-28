@@ -32,5 +32,17 @@ const yesNo = (v: boolean | null): string => (v === null ? '?' : v ? 'on' : 'off
 /** One log line per controller, e.g. `"Yard Christmas Tree Back" TWPRO1500ETHP, group master, OSC on, Art-Net off` */
 export function describeLine(g: Gestalt): string {
 	const role = g.groupRole === 'none' ? 'not in a group' : `group ${g.groupRole}`
-	return `"${g.deviceName}" ${g.productCode || '?'}, ${role}, OSC ${yesNo(g.oscEnabled)}, Art-Net ${yesNo(g.artnetEnabled)}`
+	const leds = g.ledProfile && g.ledProfile !== 'RGB' ? `, ${g.ledProfile} LEDs` : ''
+	return `"${g.deviceName}" ${g.productCode || '?'}, ${role}${leds}, OSC ${yesNo(g.oscEnabled)}, Art-Net ${yesNo(g.artnetEnabled)}`
+}
+
+/** What a color means on LEDs that are not plain RGB. Empty for RGB and when the type is unknown. */
+export function ledProfileNote(g: Gestalt): string {
+	if (g.ledProfile === 'AWW') {
+		return 'This controller has AWW LEDs: color values drive amber (red), warm white (green) and cool white (blue), not RGB'
+	}
+	if (g.ledProfile === 'RGBW') {
+		return 'This controller has RGBW LEDs: color is sent as RGB only, so the white LEDs are not controlled yet'
+	}
+	return ''
 }

@@ -13,6 +13,7 @@ export type VariablesSchema = {
 	target: string
 	device_name: string
 	device_type: string
+	led_profile: string
 }
 
 export function UpdateVariableDefinitions(self: ModuleInstance): void {
@@ -28,6 +29,7 @@ export function UpdateVariableDefinitions(self: ModuleInstance): void {
 		target: { name: 'Default OSC target (device ID or wildcard)' },
 		device_name: { name: 'Device name, as set in the Twinkly app (needs a controller IP)' },
 		device_type: { name: 'Device type: Twinkly Pro or Twinkly, plus model code' },
+		led_profile: { name: 'LED type the controller reports: RGB, AWW (amber / warm white / cool white) or RGBW' },
 	})
 }
 
@@ -51,5 +53,6 @@ export function UpdateVariableValues(self: ModuleInstance): void {
 		target: self.defaultDeviceId() ?? 'invalid',
 		device_name: self.device?.deviceName ?? '',
 		device_type: deviceTypeLabel(self.deviceFamily, self.device?.productCode ?? ''),
+		led_profile: self.device?.ledProfile ?? '',
 	})
 }

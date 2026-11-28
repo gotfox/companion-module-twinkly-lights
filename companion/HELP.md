@@ -88,7 +88,15 @@ When the address is a controller IP and state reading is on, the module asks the
 
 Without state reading, for example with a broadcast address, the module can only show what it **last sent**. OSC gets no replies. The `state_source` variable shows `controller` or `assumed`.
 
-Variables: `mode`, `effect` (handle), `effect_name`, `playlist_name`, `brightness`, `brightness_filter`, `color`, `state_source`, `target`.
+Variables: `mode`, `effect` (handle), `effect_name`, `playlist_name`, `brightness`, `brightness_filter`, `color`, `state_source`, `target`, `device_name`, `device_type`, `led_profile`.
+
+### LED types: RGB and AWW
+
+Twinkly Pro reports which kind of LED strings are on a controller (`led_profile` in its device information), and the module shows it in the `led_profile` variable and in the scan log. Most strings are **RGB**.
+
+**AWW** strings (amber, warm white and cool white) take the same three color values as RGB, so **Set color** works as usual, but each channel drives a different LED: **red is amber, green is warm white and blue is cool white**. This was checked on a Twinkly Pro with AWW LEDs. The **AWW colors** presets (Amber, Warm white, Neutral white, Cool white) use that mapping, and the module logs a note when it connects to an AWW controller. The preset list follows the controller the module is connected to: an AWW controller shows only the **AWW colors** presets, and an RGB controller (or Twinkly lights) shows only the regular **Colors** presets, which are tuned for RGB strings and would light the wrong LEDs on AWW ones. Until the controller is known, for example with a broadcast address or before its first reply, both sets are shown. The set follows the module's own controller, so a button can still target another one with the action's target option, and the colors then mean whatever that controller's LEDs make of them.
+
+**RGBW** strings are recognized, but their color control has not been tested yet. For now the module sends RGB only, so the white LEDs are not controlled.
 
 ### Controller IPs and groups
 

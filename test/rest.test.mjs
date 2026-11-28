@@ -67,6 +67,7 @@ test('parses gestalt from a PRO group master', () => {
 		oscEnabled: true,
 		artnetEnabled: false,
 		mac: '',
+		ledProfile: '',
 	})
 	assert.equal(parseGestalt({ ...GESTALT, group: { mode: 'none', uid: '' } }).groupRole, 'none')
 })

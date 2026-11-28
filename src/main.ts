@@ -30,6 +30,7 @@ import {
 	type DiscoveredController,
 } from './discovered.js'
 import type { Gestalt } from './rest-parse.js'
+import { ledProfileNote } from './describe.js'
 
 /** How often the background scan for the "Discovered device" dropdown runs */
 const DISCOVERY_INTERVAL_MS = 5 * 60_000
@@ -153,6 +154,8 @@ export default class ModuleInstance extends InstanceBase<ModuleSchema> {
 		this.live?.stop()
 		this.live = null
 		this.device = null
+		this.deviceFamily = null
+		this.updatePresets()
 		this.notReadyReason = 'still connecting to the controller'
 		this.controller =
 			this.config.method === 'osc'
@@ -182,6 +185,8 @@ export default class ModuleInstance extends InstanceBase<ModuleSchema> {
 			const found = await detectFamily(this.config.host, undefined, families)
 			family = found.family
 			this.device = found.gestalt
+			const note = ledProfileNote(found.gestalt)
+			if (note) this.log('info', note)
 		} catch (e) {
 			if (generation !== this.generation) return
 			this.onDetectFailed(generation, e instanceof Error ? e.message : String(e))
@@ -190,6 +195,7 @@ export default class ModuleInstance extends InstanceBase<ModuleSchema> {
 		if (generation !== this.generation) return
 		this.lastDetectError = ''
 		this.deviceFamily = family
+		this.updatePresets()
 		UpdateVariableValues(this)
 
 		const live = new LiveConnection(this.config.host, family, this.liveHost(generation), this.config.pollInterval)

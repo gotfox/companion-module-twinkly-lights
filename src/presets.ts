@@ -2,7 +2,8 @@ import type { CompanionPresetDefinitions, CompanionPresetSection } from '@compan
 import type ModuleInstance from './main.js'
 import type { ModuleSchema } from './main.js'
 import type { MovieInfo, PlaylistInfo } from './rest-parse.js'
-import { COLOR_PRESETS, colorToNumber, contrastText } from './color.js'
+import type { DeviceFamily } from './discovery.js'
+import { AWW_COLOR_PRESETS, COLOR_PRESETS, colorToNumber, contrastText, type ColorPreset } from './color.js'
 
 /** Capacity of a PRO controller (gestalt max_movies / max_playlists), used when the lists are unknown */
 const PRO_MAX_EFFECTS = 32
@@ -42,6 +43,17 @@ export function playlistPresetEntries(playlists: readonly PlaylistInfo[]): Playl
 
 const defaultTarget = { target: 'default', productType: 'TwPRO', mac: '' }
 const active = { bgcolor: 0x006600, color: 0xffffff }
+
+/**
+ * Which solid-color presets suit the connected controller. AWW strings get only the AWW ones, because the RGB
+ * presets would light the wrong LEDs; RGB, RGBW and Twinkly lights get only the RGB ones. While the controller is
+ * unknown (before it is read, or a broadcast address) both are offered.
+ */
+export function colorPresetKinds(ledProfile: string, family: DeviceFamily | null): { rgb: boolean; aww: boolean } {
+	if (ledProfile === 'AWW') return { rgb: false, aww: true }
+	if (ledProfile !== '' || family === 'consumer') return { rgb: true, aww: false }
+	return { rgb: true, aww: true }
+}
 
 export function UpdatePresets(self: ModuleInstance): void {
 	const presets: CompanionPresetDefinitions<ModuleSchema> = {}
@@ -150,24 +162,48 @@ export function UpdatePresets(self: ModuleInstance): void {
 		}
 	}
 
-	const colorIds: string[] = []
-	for (const p of COLOR_PRESETS) {
-		const id = `color_${p.id}`
-		const rgb = colorToNumber(p.color)
-		colorIds.push(id)
-		presets[id] = {
-			type: 'simple',
-			name: `Color: ${p.label}`,
-			style: { text: p.label, size: 'auto', color: contrastText(p.display), bgcolor: colorToNumber(p.display) },
-			steps: [{ down: [{ actionId: 'color_set', options: { ...defaultTarget, color: rgb, fade: 0 } }], up: [] }],
-			feedbacks: [
-				{
-					feedbackId: 'color_is',
-					options: { color: rgb },
-					style: { text: `●\\n${p.label}` },
-				},
-			],
+	const addColorPresets = (list: readonly ColorPreset[], idOf: (p: ColorPreset) => string): string[] => {
+		const ids: string[] = []
+		for (const p of list) {
+			const id = idOf(p)
+			const rgb = colorToNumber(p.color)
+			ids.push(id)
+			presets[id] = {
+				type: 'simple',
+				name: `Color: ${p.label}`,
+				style: { text: p.label, size: 'auto', color: contrastText(p.display), bgcolor: colorToNumber(p.display) },
+				steps: [{ down: [{ actionId: 'color_set', options: { ...defaultTarget, color: rgb, fade: 0 } }], up: [] }],
+				feedbacks: [
+					{
+						feedbackId: 'color_is',
+						options: { color: rgb },
+						style: { text: `●\\n${p.label}` },
+					},
+				],
+			}
 		}
+		return ids
+	}
+	const kinds = colorPresetKinds(self.device?.ledProfile ?? '', self.deviceFamily)
+	const colorIds = kinds.rgb ? addColorPresets(COLOR_PRESETS, (p) => `color_${p.id}`) : []
+	const awwColorIds = kinds.aww ? addColorPresets(AWW_COLOR_PRESETS, (p) => p.id) : []
+
+	const colorSections: CompanionPresetSection<ModuleSchema>[] = []
+	if (kinds.rgb) {
+		colorSections.push({
+			id: 'colors',
+			name: 'Colors',
+			definitions: [{ id: 'solid', name: 'Solid colors (Twinkly Pro)', type: 'simple', presets: colorIds }],
+		})
+	}
+	if (kinds.aww) {
+		colorSections.push({
+			id: 'aww_colors',
+			name: 'AWW colors',
+			definitions: [
+				{ id: 'aww', name: 'Amber / warm white / cool white (AWW strings)', type: 'simple', presets: awwColorIds },
+			],
+		})
 	}
 
 	const structure: CompanionPresetSection<ModuleSchema>[] = [
@@ -198,11 +234,7 @@ export function UpdatePresets(self: ModuleInstance): void {
 			name: 'Brightness',
 			definitions: [{ id: 'levels', name: 'Brightness', type: 'simple', presets: brightnessIds }],
 		},
-		{
-			id: 'colors',
-			name: 'Colors',
-			definitions: [{ id: 'solid', name: 'Solid colors (Twinkly Pro)', type: 'simple', presets: colorIds }],
-		},
+		...colorSections,
 	]
 
 	self.setPresetDefinitions(structure, presets)

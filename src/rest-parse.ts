@@ -40,6 +40,8 @@ export interface Gestalt {
 	artnetEnabled: boolean | null
 	/** Lowercase hex without separators; consumer lights report it, Pro gestalt does not ('') */
 	mac: string
+	/** LED type from device_config.led_profile, upper-case letters and digits: RGB, AWW (amber, warm and cool white), RGBW. Empty when not reported. */
+	ledProfile: string
 }
 
 export interface ModeInfo {
@@ -115,7 +117,14 @@ export function parseGestalt(body: unknown): Gestalt {
 		mac: str(b.mac)
 			.replace(/[^0-9a-fA-F]/g, '')
 			.toLowerCase(),
+		ledProfile: parseLedProfile(b.device_config),
 	}
+}
+
+/** The LED type, cut down to letters and digits because it ends up in logs and variables. */
+function parseLedProfile(deviceConfig: unknown): string {
+	if (!isObject(deviceConfig) || typeof deviceConfig.led_profile !== 'string') return ''
+	return deviceConfig.led_profile.replace(/[^A-Za-z0-9]/g, '').toUpperCase()
 }
 
 /** `color_config` as reported in color mode: red, green and blue as numbers. Anything else is ignored. */

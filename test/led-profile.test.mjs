@@ -1,0 +1,131 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { parseGestalt } from '../dist/rest-parse.js'
+import { describeLine, ledProfileNote } from '../dist/describe.js'
+import { AWW_COLOR_PRESETS, colorToNumber } from '../dist/color.js'
+import { UpdateVariableDefinitions, UpdateVariableValues } from '../dist/variables.js'
+import { UpdatePresets } from '../dist/presets.js'
+
+const gestaltWith = (profile) =>
+	parseGestalt({
+		product_code: 'TWPRO1500ETHP',
+		device_name: 'Deck',
+		group: { mode: 'none', uid: '' },
+		device_config: profile === undefined ? undefined : { led_profile: profile },
+		result: { code: 1000 },
+	})
+
+test('the LED profile comes from device_config.led_profile, upper-cased', () => {
+	assert.equal(gestaltWith('AWW').ledProfile, 'AWW')
+	assert.equal(gestaltWith('rgb').ledProfile, 'RGB')
+	assert.equal(gestaltWith('RGBW').ledProfile, 'RGBW')
+})
+
+test('a gestalt without a profile (Twinkly Squares, older firmware) has an empty one', () => {
+	assert.equal(gestaltWith(undefined).ledProfile, '')
+	assert.equal(gestaltWith(42).ledProfile, '')
+})
+
+test('a hostile profile string is stripped to letters and digits', () => {
+	assert.equal(gestaltWith('AWW\u001b[31m\n<x>').ledProfile, 'AWW31MX')
+})
+
+test('the controller line names the LED type unless it is plain RGB or unknown', () => {
+	assert.match(describeLine(gestaltWith('AWW')), /AWW LEDs/)
+	assert.match(describeLine(gestaltWith('RGBW')), /RGBW LEDs/)
+	assert.doesNotMatch(describeLine(gestaltWith('RGB')), /LEDs/)
+	assert.doesNotMatch(describeLine(gestaltWith(undefined)), /LEDs/)
+})
+
+test('AWW and RGBW controllers get a note about what color means, RGB and unknown get none', () => {
+	assert.match(ledProfileNote(gestaltWith('AWW')), /amber.*warm white.*cool white/i)
+	assert.match(ledProfileNote(gestaltWith('RGBW')), /RGBW/)
+	assert.equal(ledProfileNote(gestaltWith('RGB')), '')
+	assert.equal(ledProfileNote(gestaltWith(undefined)), '')
+})
+
+test('the led_profile variable holds the profile, or is empty before the controller is known', () => {
+	const values = []
+	const defs = []
+	const self = (device) => ({
+		state: {
+			mode: 'off',
+			effect: '',
+			effectName: '',
+			playlistName: '',
+			source: 'assumed',
+			brightness: null,
+			brightnessFilter: '',
+			color: null,
+		},
+		device,
+		deviceFamily: 'pro',
+		defaultDeviceId: () => 'TwPRO304950a00f05',
+		setVariableValues: (v) => values.push(v),
+		setVariableDefinitions: (d) => defs.push(d),
+	})
+	UpdateVariableDefinitions(self(null))
+	assert.ok('led_profile' in defs[0])
+	UpdateVariableValues(self(gestaltWith('AWW')))
+	UpdateVariableValues(self(null))
+	assert.equal(values[0].led_profile, 'AWW')
+	assert.equal(values[1].led_profile, '')
+})
+
+test('the AWW presets map amber, warm white and cool white onto red, green and blue', () => {
+	const byId = Object.fromEntries(AWW_COLOR_PRESETS.map((p) => [p.id, p.color]))
+	assert.deepEqual(byId.aww_amber, { red: 255, green: 0, blue: 0 })
+	assert.deepEqual(byId.aww_warm_white, { red: 0, green: 255, blue: 0 })
+	assert.deepEqual(byId.aww_cool_white, { red: 0, green: 0, blue: 255 })
+	assert.deepEqual(byId.aww_neutral_white, { red: 0, green: 255, blue: 110 })
+})
+
+test('AWW presets are buttons that send their color and show a separate display color', () => {
+	let built
+	UpdatePresets({ content: undefined, setPresetDefinitions: (_s, presets) => (built = presets) })
+	for (const p of AWW_COLOR_PRESETS) {
+		const preset = built[p.id]
+		assert.ok(preset, `${p.id} exists as a preset`)
+		assert.equal(preset.steps[0].down[0].options.color, colorToNumber(p.color))
+		assert.equal(preset.style.bgcolor, colorToNumber(p.display))
+	}
+	const ids = AWW_COLOR_PRESETS.map((p) => p.id)
+	assert.equal(new Set(ids).size, ids.length)
+})
+
+const sectionsFor = (device, deviceFamily) => {
+	let structure
+	let built
+	UpdatePresets({
+		content: undefined,
+		device,
+		deviceFamily,
+		setPresetDefinitions: (s, presets) => {
+			structure = s
+			built = presets
+		},
+	})
+	const ids = structure.map((section) => section.id)
+	return {
+		rgb: ids.includes('colors') && 'color_red' in built,
+		aww: ids.includes('aww_colors') && 'aww_amber' in built,
+		strayRgb: !ids.includes('colors') && 'color_red' in built,
+		strayAww: !ids.includes('aww_colors') && 'aww_amber' in built,
+	}
+}
+
+test('an AWW controller gets the AWW presets and not the RGB ones', () => {
+	assert.deepEqual(sectionsFor(gestaltWith('AWW'), 'pro'), { rgb: false, aww: true, strayRgb: false, strayAww: false })
+})
+
+test('RGB, RGBW and Twinkly (Squares) controllers get the RGB presets and not the AWW ones', () => {
+	const rgbOnly = { rgb: true, aww: false, strayRgb: false, strayAww: false }
+	assert.deepEqual(sectionsFor(gestaltWith('RGB'), 'pro'), rgbOnly)
+	assert.deepEqual(sectionsFor(gestaltWith('RGBW'), 'pro'), rgbOnly)
+	assert.deepEqual(sectionsFor(gestaltWith(undefined), 'consumer'), rgbOnly)
+})
+
+test('before the controller is known, both sets are offered', () => {
+	assert.deepEqual(sectionsFor(null, null), { rgb: true, aww: true, strayRgb: false, strayAww: false })
+	assert.deepEqual(sectionsFor(gestaltWith(undefined), 'pro'), { rgb: true, aww: true, strayRgb: false, strayAww: false })
+})
