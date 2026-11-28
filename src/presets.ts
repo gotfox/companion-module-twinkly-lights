@@ -45,14 +45,19 @@ const defaultTarget = { target: 'default', productType: 'TwPRO', mac: '' }
 const active = { bgcolor: 0x006600, color: 0xffffff }
 
 /**
- * Which solid-color presets suit the connected controller. AWW strings get only the AWW ones, because the RGB
- * presets would light the wrong LEDs; RGB, RGBW and Twinkly lights get only the RGB ones. While the controller is
- * unknown (before it is read, or a broadcast address) both are offered.
+ * Which solid-color presets suit the connected controller. AWW strings on a Pro get only the AWW ones, because the
+ * RGB presets would light the wrong LEDs; RGB, RGBW and Twinkly lights get only the RGB ones. While the controller
+ * is unknown (before it is read, or a broadcast address), or reports a profile this module does not recognise,
+ * both are offered.
  */
 export function colorPresetKinds(ledProfile: string, family: DeviceFamily | null): { rgb: boolean; aww: boolean } {
-	if (ledProfile === 'AWW') return { rgb: false, aww: true }
-	if (ledProfile !== '' || family === 'consumer') return { rgb: true, aww: false }
-	return { rgb: true, aww: true }
+	const both = { rgb: true, aww: true }
+	// The AWW mapping was only checked on a Twinkly Pro, so a Twinkly light reporting AWW is not assumed to match
+	if (ledProfile === 'AWW') return family === 'consumer' ? both : { rgb: false, aww: true }
+	if (ledProfile === 'RGB' || ledProfile === 'RGBW') return { rgb: true, aww: false }
+	if (ledProfile === '' && family === 'consumer') return { rgb: true, aww: false }
+	// Unknown (not read yet) or a profile this module does not recognise: guessing could light the wrong LEDs
+	return both
 }
 
 export function UpdatePresets(self: ModuleInstance): void {
@@ -162,7 +167,11 @@ export function UpdatePresets(self: ModuleInstance): void {
 		}
 	}
 
-	const addColorPresets = (list: readonly ColorPreset[], idOf: (p: ColorPreset) => string): string[] => {
+	const addColorPresets = (
+		list: readonly ColorPreset[],
+		idOf: (p: ColorPreset) => string,
+		namePrefix: string,
+	): string[] => {
 		const ids: string[] = []
 		for (const p of list) {
 			const id = idOf(p)
@@ -170,7 +179,7 @@ export function UpdatePresets(self: ModuleInstance): void {
 			ids.push(id)
 			presets[id] = {
 				type: 'simple',
-				name: `Color: ${p.label}`,
+				name: `${namePrefix}${p.label}`,
 				style: { text: p.label, size: 'auto', color: contrastText(p.display), bgcolor: colorToNumber(p.display) },
 				steps: [{ down: [{ actionId: 'color_set', options: { ...defaultTarget, color: rgb, fade: 0 } }], up: [] }],
 				feedbacks: [
@@ -185,8 +194,8 @@ export function UpdatePresets(self: ModuleInstance): void {
 		return ids
 	}
 	const kinds = colorPresetKinds(self.device?.ledProfile ?? '', self.deviceFamily)
-	const colorIds = kinds.rgb ? addColorPresets(COLOR_PRESETS, (p) => `color_${p.id}`) : []
-	const awwColorIds = kinds.aww ? addColorPresets(AWW_COLOR_PRESETS, (p) => p.id) : []
+	const colorIds = kinds.rgb ? addColorPresets(COLOR_PRESETS, (p) => `color_${p.id}`, 'Color: ') : []
+	const awwColorIds = kinds.aww ? addColorPresets(AWW_COLOR_PRESETS, (p) => p.id, 'Color: AWW ') : []
 
 	const colorSections: CompanionPresetSection<ModuleSchema>[] = []
 	if (kinds.rgb) {

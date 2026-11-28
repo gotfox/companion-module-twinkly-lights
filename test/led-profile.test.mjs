@@ -129,3 +129,21 @@ test('before the controller is known, both sets are offered', () => {
 	assert.deepEqual(sectionsFor(null, null), { rgb: true, aww: true, strayRgb: false, strayAww: false })
 	assert.deepEqual(sectionsFor(gestaltWith(undefined), 'pro'), { rgb: true, aww: true, strayRgb: false, strayAww: false })
 })
+
+test('a profile the module does not recognise offers both preset sets instead of guessing', () => {
+	const both = { rgb: true, aww: true, strayRgb: false, strayAww: false }
+	assert.deepEqual(sectionsFor(gestaltWith('AWW2'), 'pro'), both)
+	assert.deepEqual(sectionsFor(gestaltWith('RGBCW'), 'pro'), both)
+})
+
+test('AWW on a Twinkly (consumer) light is not assumed to map like Pro, so both sets are offered', () => {
+	assert.deepEqual(sectionsFor(gestaltWith('AWW'), 'consumer'), { rgb: true, aww: true, strayRgb: false, strayAww: false })
+})
+
+test('every preset has its own name, so the AWW and RGB sets cannot be confused when both are shown', () => {
+	let built
+	UpdatePresets({ content: undefined, device: null, deviceFamily: null, setPresetDefinitions: (_s, presets) => (built = presets) })
+	const names = Object.values(built).map((p) => p.name)
+	assert.equal(new Set(names).size, names.length)
+	assert.equal(built.aww_warm_white.name, 'Color: AWW Warm white')
+})

@@ -178,21 +178,22 @@ export default class ModuleInstance extends InstanceBase<ModuleSchema> {
 
 	/** Find out what the device is, then start talking to it over REST. Retries while it is unreachable. */
 	private async connectLive(generation: number): Promise<void> {
-		let family: DeviceFamily
+		let found: Awaited<ReturnType<typeof detectFamily>>
 		try {
 			// Even when the type is set, read gestalt: it gives the device's name and model
 			const families: DeviceFamily[] = this.config.family === 'auto' ? ['pro', 'consumer'] : [this.config.family]
-			const found = await detectFamily(this.config.host, undefined, families)
-			family = found.family
-			this.device = found.gestalt
-			const note = ledProfileNote(found.gestalt)
-			if (note) this.log('info', note)
+			found = await detectFamily(this.config.host, undefined, families)
 		} catch (e) {
 			if (generation !== this.generation) return
 			this.onDetectFailed(generation, e instanceof Error ? e.message : String(e))
 			return
 		}
+		// Only now: a superseded attempt must not leave its controller's details in place of the new connection's
 		if (generation !== this.generation) return
+		const family: DeviceFamily = found.family
+		this.device = found.gestalt
+		const note = ledProfileNote(found.gestalt)
+		if (note) this.log('info', note)
 		this.lastDetectError = ''
 		this.deviceFamily = family
 		this.updatePresets()
