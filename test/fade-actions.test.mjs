@@ -411,6 +411,34 @@ test('a wildcard target has no single starting level, so it is sent instantly', 
 	assert.equal(brightnessFades(fakeHost({ brightness: 20, brightnessFilter: 'enabled' }, 'rest'), { id: '*' }, 2, 100), true)
 })
 
+test('a wildcard fades from the state read back from the connection controller, which is the only one it reaches', async () => {
+	// Over OSC a wildcard goes to the configured IP, so it reaches that controller and its group, which follow it
+	const read = { source: 'controller', brightness: 20, brightnessFilter: 'enabled', mode: 'color', color: { red: 0, green: 0, blue: 0 } }
+	for (const id of ['*', 'TwPRO*']) {
+		const host = fakeHost(read)
+		assert.equal(brightnessFades(host, { id }, 2, 100), true, `${id}: brightness`)
+		assert.equal(adjustFades(host, { id }, 2, 20), true, `${id}: adjust`)
+		assert.equal(colorFades(host, { id }, 2, { red: 255, green: 0, blue: 0 }), true, `${id}: color`)
+	}
+	const host = fakeHost(read)
+	assert.equal(await setBrightness(host, { id: 'TwPRO*' }, 40, 1), true)
+	assert.ok(host.sentBrightness.length > 1, 'a real fade, not one jump')
+	assert.equal(host.sentBrightness.at(-1).value, 40)
+	assert.equal(host.state.brightness, 40)
+	const colorHost = fakeHost(read)
+	assert.equal(await setColor(colorHost, { id: '*' }, { red: 255, green: 0, blue: 0 }, 1), true)
+	assert.ok(colorHost.sentColor.length > 1)
+	assert.deepEqual(colorHost.sentColor.at(-1), { red: 255, green: 0, blue: 0 })
+	assert.equal(colorHost.logs.length, 0, 'no instant-fallback warning')
+})
+
+test('a wildcard still has no starting point when the state is only assumed, or the target overrides the default', () => {
+	const assumed = fakeHost({ source: 'assumed', brightness: 20, brightnessFilter: 'enabled' })
+	assert.equal(brightnessFades(assumed, { id: 'TwPRO*' }, 2, 100), false, 'a broadcast address can reach controllers in other states')
+	const read = fakeHost({ source: 'controller', brightness: 20, brightnessFilter: 'enabled' })
+	assert.equal(brightnessFades(read, { target: 'wildcard', id: '*' }, 2, 100), false, 'an override is not the connection controller')
+})
+
 test('a command that cannot be addressed cancels nothing', async () => {
 	const host = fakeHost({ brightness: 0, brightnessFilter: 'enabled' })
 	const run = setBrightness(host, { id: 'TwPROa' }, 100, 1)

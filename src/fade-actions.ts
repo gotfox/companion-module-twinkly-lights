@@ -69,15 +69,19 @@ function cancelFades(
 }
 
 /**
- * May the module-wide state start a fade for this target? It describes one controller, so not for an OSC
- * wildcard (`*`, `TwPRO*`): the controllers it reaches can be at different levels or colors, and any that
- * differ would jump at the first step. REST always talks to the connection's single controller.
+ * May the module-wide state start a fade for this target? It describes the connection's own controller, so
+ * not for an override. An OSC wildcard (`*`, `TwPRO*`) reaches whatever controllers it matches, which can be at
+ * different levels or colors, so any that differ would jump at the first step. The exception is state read back
+ * from the controller (`source: 'controller'`): that only happens for one controller's own IP, and OSC goes to
+ * that same IP, so the wildcard reaches only that controller and the group it leads, which follow it. REST always
+ * talks to the connection's single controller.
  */
 const stateStartsFade = (host: FadeHost, target: TargetOptions): boolean => {
 	if (!stateApplies(host, target)) return false
 	if (host.controller.kind !== 'osc') return true
 	const id = host.resolveDeviceId(target)
-	return id !== null && wildcardPrefix(id) === null
+	if (id === null) return false
+	return wildcardPrefix(id) === null || host.state.source === 'controller'
 }
 
 /** Stop running brightness fades on the controllers this command reaches (for example the filter toggle). */

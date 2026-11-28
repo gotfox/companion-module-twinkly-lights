@@ -194,16 +194,16 @@ Tried because another user reported Art-Net problems from an MA Lighting grandMA
 
 Setup: Art-Net was enabled in the Twinkly Pro app on the group master (`192.168.7.187`) only, with Net 0, Sub-Net 0, Universe 0, DMX address 1. The model is fixed to Basic 8-bit on PRO. DHCP stayed on. The slave did not have Art-Net enabled. Frames were hand-built `ArtDmx` packets (about 40 per second for 3 seconds) sent by unicast to the master.
 
-| Check                            | Result                                                                                                                                                                                                                                                         |
-| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Enabling Art-Net                 | Pass. `GET gestalt` then reports `artnet_en: true`. The setting can only be changed in the app.                                                                                                                                                                |
-| Color mode (ch1-5)               | Pass. `255,0,255,0,0,0,0,0,0,0` turned both trees red, and they stayed red after the frames stopped.                                                                                                                                                           |
-| Group relay                      | Pass. The slave followed the master with Art-Net disabled on the slave.                                                                                                                                                                                        |
-| Brightness (ch1)                 | Pass. `64` dimmed to about 25%.                                                                                                                                                                                                                                |
-| Effect select (ch2 = 64, ch7)    | Pass. `ch7 = 0` played the first effect and `ch7 = 16` the third.                                                                                                                                                                                             |
-| Playlist select (ch2 = 128, ch8) | Pass. `ch8 = 0` and `ch8 = 32` selected the first and second playlists.                                                                                                                                                                                        |
-| Off / on (ch10)                  | Pass. `255` turned the lights off and `0` brought them back.                                                                                                                                                                                                   |
-| REST state after Art-Net         | Pass. `application/mode` followed every change (movie, playlist name, off). `led/out/brightness` followed too: `enabled` with a value near the percentage below full, and `disabled` at full, keeping the stored value.                                         |
+| Check                            | Result                                                                                                                                                                                                                                                                                                                                                                                                   |
+| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Enabling Art-Net                 | Pass. `GET gestalt` then reports `artnet_en: true`. The setting can only be changed in the app.                                                                                                                                                                                                                                                                                                          |
+| Color mode (ch1-5)               | Pass. `255,0,255,0,0,0,0,0,0,0` turned both trees red, and they stayed red after the frames stopped.                                                                                                                                                                                                                                                                                                     |
+| Group relay                      | Pass. The slave followed the master with Art-Net disabled on the slave.                                                                                                                                                                                                                                                                                                                                  |
+| Brightness (ch1)                 | Pass. `64` dimmed to about 25%.                                                                                                                                                                                                                                                                                                                                                                          |
+| Effect select (ch2 = 64, ch7)    | Pass. `ch7 = 0` played the first effect and `ch7 = 16` the third.                                                                                                                                                                                                                                                                                                                                        |
+| Playlist select (ch2 = 128, ch8) | Pass. `ch8 = 0` and `ch8 = 32` selected the first and second playlists.                                                                                                                                                                                                                                                                                                                                  |
+| Off / on (ch10)                  | Pass. `255` turned the lights off and `0` brought them back.                                                                                                                                                                                                                                                                                                                                             |
+| REST state after Art-Net         | Pass. `application/mode` followed every change (movie, playlist name, off). `led/out/brightness` followed too: `enabled` with a value near the percentage below full, and `disabled` at full, keeping the stored value.                                                                                                                                                                                  |
 | **REST session after Art-Net**   | **Inconclusive (corrected 2026-11-26).** Existing REST tokens were rejected (`401`, `result.code` 2401) after each Art-Net burst. But the controller keeps one REST session at a time (a second login invalidates the first), and tokens also died with no Art-Net traffic while another client, probably Companion's own poller, was logging in. Whether Art-Net itself ends REST sessions is untested. |
 
 **Broadcast:** Pass. `ArtDmx` color frames sent to the subnet broadcast (`192.168.7.255`) and to `255.255.255.255` both reached the master and the slave (blue, then green). The Deck, which has Art-Net off, did not react to either.
@@ -216,14 +216,14 @@ Conclusion: Art-Net is not broken by 4.1.0 for direct, unicast, Net 0 / Sub-Net 
 
 Twinkly support (Gianmarco) suggested `/v1/TwPRO*/led/out/brightness "enabled" "A" 50` and sent the "Twinkly Pro Third-party Controls 2026" PDF. The module and the earlier tests used `led/brightness`; the PDF's brightness slide gives `/v1/<device_id>/led/out/brightness`, the same path REST uses. Tested on the Tree Back master (`192.168.7.187`) with its own ID `TwPRO304950a00f6c`, by unicast, with the result read back over REST:
 
-| Sent (after the address `/v1/TwPRO304950a00f6c/led/out/brightness`) | REST `led/out/brightness` afterwards          |
-| ------------------------------------------------------------------- | --------------------------------------------- |
-| `enabled A 50` (from 100)                                           | `enabled`, 50. Both trees visibly dimmed.     |
-| `enabled R -20`                                                     | `enabled`, 30                                 |
-| `enabled R 20`                                                      | `enabled`, 50                                 |
-| `disabled` (mode only, as in the PDF)                               | `disabled`, 50 (stored value kept)            |
+| Sent (after the address `/v1/TwPRO304950a00f6c/led/out/brightness`) | REST `led/out/brightness` afterwards              |
+| ------------------------------------------------------------------- | ------------------------------------------------- |
+| `enabled A 50` (from 100)                                           | `enabled`, 50. Both trees visibly dimmed.         |
+| `enabled R -20`                                                     | `enabled`, 30                                     |
+| `enabled R 20`                                                      | `enabled`, 50                                     |
+| `disabled` (mode only, as in the PDF)                               | `disabled`, 50 (stored value kept)                |
 | `enabled A 30`, then `disabled A 100`                               | `disabled`, 30 (the extra arguments are harmless) |
-| `enabled A 100`                                                     | `enabled`, 100                                |
+| `enabled A 100`                                                     | `enabled`, 100                                    |
 
 The module now sends `led/out/brightness`, and only `disabled` when switching the filter off. This answers the last open question from "What to report": the `disabled` value isn't needed.
 
@@ -238,15 +238,15 @@ Other points from the PDF:
 
 The Third-party Controls PDF lists `color` as an application mode but gives no arguments for it. Probed on the Tree Back master with its own ID, reading the mode back over REST each time:
 
-| Method | Sent                                                                       | Result                                                                                                  |
-| ------ | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| OSC    | `application/mode color` (no arguments)                                    | Ignored.                                                                                                |
-| OSC    | `application/mode color 255 0 0`, `color 0 0 255`                          | Works. Ints 0-255 in R, G, B order. REST then reads `mode: color` with the same `color_config`.         |
-| OSC    | `application/mode color 10 20 30 200`                                      | Works. A fourth (white) value is accepted, but `color_config` shows only R, G, B.                       |
-| OSC    | `led/color 255 255 0` (and `led/out/color`, `application/color`)           | No effect. Not commands.                                                                                |
-| REST   | `POST application/mode {"mode":"color","color_config":{"red","green","blue"}}` | Works. Also accepts `hue`, `saturation`, `value` in `color_config`.                                 |
-| REST   | `POST application/mode {"mode":"color","red":..,"green":..,"blue":..}`     | 200 but ignored: the color must be inside `color_config`.                                               |
-| REST   | `POST led/color {"red",...}` while the mode is `off`                       | 403 (code 2403). With the mode already `color`, `led/color` with hue, saturation and value worked.      |
+| Method | Sent                                                                           | Result                                                                                             |
+| ------ | ------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
+| OSC    | `application/mode color` (no arguments)                                        | Ignored.                                                                                           |
+| OSC    | `application/mode color 255 0 0`, `color 0 0 255`                              | Works. Ints 0-255 in R, G, B order. REST then reads `mode: color` with the same `color_config`.    |
+| OSC    | `application/mode color 10 20 30 200`                                          | Works. A fourth (white) value is accepted, but `color_config` shows only R, G, B.                  |
+| OSC    | `led/color 255 255 0` (and `led/out/color`, `application/color`)               | No effect. Not commands.                                                                           |
+| REST   | `POST application/mode {"mode":"color","color_config":{"red","green","blue"}}` | Works. Also accepts `hue`, `saturation`, `value` in `color_config`.                                |
+| REST   | `POST application/mode {"mode":"color","red":..,"green":..,"blue":..}`         | 200 but ignored: the color must be inside `color_config`.                                          |
+| REST   | `POST led/color {"red",...}` while the mode is `off`                           | 403 (code 2403). With the mode already `color`, `led/color` with hue, saturation and value worked. |
 
 `GET led/color` reports the last color (red, green, blue, hue, saturation, value), including one set over Art-Net.
 
@@ -256,14 +256,14 @@ The Third-party Controls PDF lists `color` as an application mode but gives no a
 
 Driven from a script that used the module's compiled `OscController`, `RestController` and fade helpers against the Tree Back master (a group of two trees), watching both trees.
 
-| Check                                          | Result                                                                                                                                                                                           |
-| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| OSC color red (instant)                       | Pass. The module's packet is byte-for-byte what the hand-built sender sent.                                                                                                                      |
-| OSC color fade red to blue, 4 s               | At 100 ms steps: fairly smooth, with a couple of stutter steps. At **50 ms**: smooth. The controller renders about 12 frames a second (`frame_rate` 12, about 83 ms), so OSC now steps every 50 ms. |
-| OSC brightness fade 100% to 20% (4 s), 20% to 100% (3 s) | Pass. Smooth; a slight stutter on the way up. The controller reported the target level after each.                                                                         |
-| REST color (instant)                          | Pass. `application/mode` with `color_config`.                                                                                                                                                    |
-| REST brightness fade, 8 s, 250 ms steps        | Reached the target in 8.1 s. Noticeable small steps.                                                                                                                                             |
-| REST brightness fade, 8 s, **125 ms** steps    | Reached the target in 8.0 s. Much smoother. REST now steps every 125 ms.                                                                                                                         |
+| Check                                                    | Result                                                                                                                                                                                              |
+| -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| OSC color red (instant)                                  | Pass. The module's packet is byte-for-byte what the hand-built sender sent.                                                                                                                         |
+| OSC color fade red to blue, 4 s                          | At 100 ms steps: fairly smooth, with a couple of stutter steps. At **50 ms**: smooth. The controller renders about 12 frames a second (`frame_rate` 12, about 83 ms), so OSC now steps every 50 ms. |
+| OSC brightness fade 100% to 20% (4 s), 20% to 100% (3 s) | Pass. Smooth; a slight stutter on the way up. The controller reported the target level after each.                                                                                                  |
+| REST color (instant)                                     | Pass. `application/mode` with `color_config`.                                                                                                                                                       |
+| REST brightness fade, 8 s, 250 ms steps                  | Reached the target in 8.1 s. Noticeable small steps.                                                                                                                                                |
+| REST brightness fade, 8 s, **125 ms** steps              | Reached the target in 8.0 s. Much smoother. REST now steps every 125 ms.                                                                                                                            |
 
 Found along the way:
 
@@ -276,19 +276,45 @@ Found along the way:
 
 Probed with the module's REST client (consumer family), watching the Squares, which were off to start with:
 
-| Request                                                                          | Result                                                                                                                                      |
-| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `POST led/color {"red":255,"green":0,"blue":0}`, then `POST led/mode {"mode":"color"}` | Pass. Solid red. `led/mode` then reads `mode: color` with a `color_config` (red 255, green 1, blue 1, hue 0, saturation 254).        |
-| `POST led/color {"red":0,"green":0,"blue":255}` alone, while in color mode      | Pass. Changed to solid blue.                                                                                                                |
-| Timing                                                                           | `POST led/color` median about 88 ms (max 226 ms) and `GET led/mode` about 100 ms, slower than on Pro.                                         |
+| Request                                                                                | Result                                                                                                                        |
+| -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `POST led/color {"red":255,"green":0,"blue":0}`, then `POST led/mode {"mode":"color"}` | Pass. Solid red. `led/mode` then reads `mode: color` with a `color_config` (red 255, green 1, blue 1, hue 0, saturation 254). |
+| `POST led/color {"red":0,"green":0,"blue":255}` alone, while in color mode             | Pass. Changed to solid blue.                                                                                                  |
+| Timing                                                                                 | `POST led/color` median about 88 ms (max 226 ms) and `GET led/mode` about 100 ms, slower than on Pro.                         |
 
 The controller rounds colors a little (saturation 254, and a stored 0, 17, 200 read back as 0, 21, 200). One restore failed with `verify: controller returned code 1102`, probably another client logging in at the same moment, and a retry worked.
 
 Color fade through the module's own `RestController` and fade helpers (red to blue, 4 s, 125 ms steps): it took 4.1 s but looked **steppy**. A single `led/color` jump snaps to the new color, so the Squares don't smooth between updates. Logging the sends showed why: 23 updates in 4 s instead of 32, with a median gap of 126 ms but a worst gap of 500 ms. The Squares usually answer a color update in about 90 ms but sometimes stall for 250-500 ms, which skips several steps at once. A second run looked a little better. Fades on Twinkly lights over REST are limited by the light's response time, so they look coarser than on Pro (about 28 ms per color update).
 
+### 2026-11-28: Wildcard reach, AWW strings and wildcard fades (PRO firmware 4.1.0)
+
+Raw OSC color to one controller at a time (Tree Front is a group slave, Tree Back its master, Deck stands alone), read back over REST:
+
+| Command                               | Tree Front | Tree Back | Deck      |
+| ------------------------------------- | ---------- | --------- | --------- |
+| red to the slave by its own ID        | unchanged  | unchanged | unchanged |
+| blue to the master by its own ID      | blue       | blue      | unchanged |
+| green, `TwPRO*` sent to the master IP | green      | green     | unchanged |
+| green, `TwPRO*` sent to the Deck IP   | unchanged  | unchanged | green     |
+| white, `*` sent to the master IP      | white      | white     | unchanged |
+
+A slave ignores OSC color sent to it directly, so commands go to the group master. A wildcard reaches only the controller whose IP it was sent to, plus the group that controller leads. `*` and `TwPRO*` behaved the same. That is why a wildcard can fade from the connection controller's state (below).
+
+**AWW strings (the Deck).** `gestalt` reports `device_config.led_profile` ("AWW" on the Deck, "RGB" on the trees; `led_id` 9 and 8) without a login. `led/color` takes RGB only; a `white` field is accepted but reads back black. By eye on the Deck: (255, 0, 0) is amber, (0, 255, 0) warm white, (0, 0, 255) cool white, (0, 255, 255) a cool-leaning white and (0, 255, 110) a neutral white. So AWW takes the RGB channels as amber, warm white and cool white. RGBW strings haven't been tried (not at hand).
+
+**Wildcard fades** (the module's real `setColor`, `setBrightness` and `OscController`, default target `TwPRO*`, sent to the master IP, state marked as read back):
+
+| Fade                         | Took    | Commands | Result                                                 |
+| ---------------------------- | ------- | -------- | ------------------------------------------------------ |
+| color, blue to red, 6 s      | 6002 ms | 120      | both trees together, no jump on the first step, smooth |
+| brightness, 100% to 20%, 4 s | 4002 ms | 80       | both trees together, smooth                            |
+| brightness, 20% to 100%, 4 s | 4002 ms | 80       | both trees together, smooth                            |
+
+**Color presets** were tuned by eye on the trees. These pixels show green strongly, so the warm colors need far less green than textbook RGB (for example Orange is 255, 25, 0 and Yellow 255, 130, 0).
+
 ## Open items
 
-As of 2026-11-26, after the hardware tests above.
+As of 2026-11-28, after the hardware tests above.
 
 ### Waiting on Twinkly
 
