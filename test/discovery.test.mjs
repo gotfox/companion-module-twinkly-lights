@@ -45,3 +45,24 @@ test('probeTargets finds a device reached only by unicast sweep', async () => {
 		device.close()
 	}
 })
+
+test('probeTargets still finds sweep devices when every broadcast send fails', async () => {
+	const device = dgram.createSocket('udp4')
+	await new Promise((r) => device.bind(0, '127.0.0.1', r))
+	device.on('message', (msg, rinfo) => {
+		if (msg.equals(PROBE))
+			device.send(
+				Buffer.from([127, 0, 0, 1, 0x4f, 0x4b, ...Buffer.from('Twinkly_ABCDEF\0')]),
+				rinfo.port,
+				rinfo.address,
+			)
+	})
+	try {
+		const result = await probeTargets(['no-such-host.invalid'], 500, device.address().port, ['127.0.0.1'])
+		assert.equal(result.devices.length, 1)
+		assert.equal(result.failedTargets.length, 1)
+		assert.equal(result.failedTargets[0].target, 'no-such-host.invalid')
+	} finally {
+		device.close()
+	}
+})

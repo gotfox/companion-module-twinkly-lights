@@ -225,7 +225,8 @@ export async function probeTargets(
 		}
 		const recordFailure = (target: string, err: Error): void => {
 			failedTargets.push({ target, error: err.message })
-			if (failedTargets.length < targets.length) return
+			// With sweep addresses the scan can still succeed by unicast, so keep listening until the timeout
+			if (sweep.length > 0 || failedTargets.length < targets.length) return
 			const detail = failedTargets.map((f) => `${f.target} (${f.error})`).join(', ')
 			fail(new Error(`Could not send the discovery probe to any address: ${detail}`))
 		}
