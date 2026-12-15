@@ -42,6 +42,12 @@ export interface Gestalt {
 	mac: string
 	/** LED type from device_config.led_profile, upper-case letters and digits: RGB, AWW (amber, warm and cool white), RGBW. Empty when not reported. */
 	ledProfile: string
+	/** `number_of_led`: how many lights this controller drives. Null when not reported. */
+	ledCount: number | null
+	/** `bytes_per_led`: 3 for RGB or AWW, 4 for RGBW. Null when not reported (Pro gestalt does not). */
+	bytesPerLed: number | null
+	/** `frame_rate`: frames a second the controller renders. Null when not reported. */
+	frameRate: number | null
 }
 
 export interface ModeInfo {
@@ -118,6 +124,9 @@ export function parseGestalt(body: unknown): Gestalt {
 			.replace(/[^0-9a-fA-F]/g, '')
 			.toLowerCase(),
 		ledProfile: parseLedProfile(b.device_config),
+		ledCount: numOrNull(b.number_of_led),
+		bytesPerLed: numOrNull(b.bytes_per_led),
+		frameRate: numOrNull(b.frame_rate),
 	}
 }
 

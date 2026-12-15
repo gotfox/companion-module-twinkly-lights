@@ -154,3 +154,52 @@ export const AWW_COLOR_PRESETS: readonly ColorPreset[] = [
 		display: { red: 190, green: 205, blue: 255 },
 	},
 ]
+
+export const MIN_KELVIN = 2000
+export const MAX_KELVIN = 6500
+export const DEFAULT_KELVIN = 2700
+
+/**
+ * Pixel LEDs look far brighter at mid levels than a screen does, so colors that look right to the eye
+ * are sent through this curve. It matches the by-eye Warm white and Cool white presets above (their sent
+ * values are their displayed values raised to about this power).
+ */
+const PIXEL_GAMMA = 2.5
+
+/** Kelvin kept within the supported range; anything that is not a number gives the default. */
+export const clampKelvin = (kelvin: number): number =>
+	Number.isFinite(kelvin) ? Math.min(MAX_KELVIN, Math.max(MIN_KELVIN, Math.round(kelvin))) : DEFAULT_KELVIN
+
+/** How white light of this temperature looks on a screen (Tanner Helland's fit of black-body color). */
+export function kelvinToDisplayRgb(kelvin: number): RgbColor {
+	const t = clampKelvin(kelvin) / 100
+	const red = t <= 66 ? 255 : 329.698727446 * Math.pow(t - 60, -0.1332047592)
+	const green =
+		t <= 66 ? 99.4708025861 * Math.log(t) - 161.1195681661 : 288.1221695283 * Math.pow(t - 60, -0.0755148492)
+	const blue = t >= 66 ? 255 : t <= 19 ? 0 : 138.5177312231 * Math.log(t - 10) - 305.0447927307
+	return { red: clampByte(red), green: clampByte(green), blue: clampByte(blue) }
+}
+
+/** Warm white at or below this, amber below it, on AWW strings; cool white at the top of the range. */
+const AWW_WARM_KELVIN = 2700
+
+/**
+ * What to send a string to show white of this temperature.
+ * RGB and RGBW (white LEDs are not used): the screen color through the pixel curve.
+ * AWW (red is amber, green is warm white, blue is cool white): amber below 2700 K, then a fade from warm
+ * to cool white, each kept at full strength until the other takes over. Not yet checked on hardware.
+ */
+export function kelvinToLightColor(kelvin: number, ledProfile: string): RgbColor {
+	const k = clampKelvin(kelvin)
+	if (ledProfile === 'AWW') {
+		if (k < AWW_WARM_KELVIN) {
+			const amber = (AWW_WARM_KELVIN - k) / (AWW_WARM_KELVIN - MIN_KELVIN)
+			return { red: clampByte(255 * amber), green: clampByte(255 * (1 - amber)), blue: 0 }
+		}
+		const cool = (k - AWW_WARM_KELVIN) / (MAX_KELVIN - AWW_WARM_KELVIN)
+		return { red: 0, green: clampByte(255 * Math.min(1, 2 * (1 - cool))), blue: clampByte(255 * Math.min(1, 2 * cool)) }
+	}
+	const d = kelvinToDisplayRgb(k)
+	const curve = (c: number): number => clampByte(255 * Math.pow(c / 255, PIXEL_GAMMA))
+	return { red: curve(d.red), green: curve(d.green), blue: curve(d.blue) }
+}

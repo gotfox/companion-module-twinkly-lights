@@ -57,6 +57,7 @@ With OSC, every action can override the default target. With REST, commands alwa
 - **Lights off**, **Play effect**, **Start playlist**
 - **Set brightness** (absolute 0-100), **Adjust brightness** (relative -100..100), **Brightness filter on/off**
 - **Set color**: show a solid color (Twinkly Pro). Brightness and color changes can be **faded**; see below.
+- **Set white color temperature (Kelvin)**: show white from 2000 K (warm candlelight) to 6500 K (daylight); see below.
 - **Send raw OSC** to `/v1/<device_id>/<path>`. This works in either mode.
 - **Rescan network for controllers**: refreshes the discovered list and logs each controller's details; see below.
 
@@ -72,7 +73,9 @@ With OSC, every action can override the default target. With REST, commands alwa
 
 **Set color** shows a solid color, chosen with Companion's color picker (or an expression). OSC sends `application/mode color R G B` (three integers, 0-255) and REST posts `application/mode` with the color inside `color_config`. Both were verified on PRO firmware 4.1.0. Twinkly's guide lists a `color` mode but gives no arguments for it, so this form was found by testing; a bare `color` does nothing. On Twinkly lights (REST only) it posts `led/color` and then switches `led/mode` to `color`. That was verified on Twinkly Squares (firmware 2.11.0) but not yet on other models such as the Line. With state reading on, the `mode` variable shows `color` and the `color` variable shows the color as `RRGGBB`. The **Color matches** feedback and the **Colors** presets use it.
 
-**Fades:** Set brightness, Adjust brightness and Set color have a **Fade time** in seconds (0 is instant). The controller has no fade command, so Companion sends small steps: about 20 a second with OSC and 8 a second with REST. Verified on PRO firmware 4.1.0 with both trees of a group.
+**Set white color temperature (Kelvin)** works out how white light of that temperature looks, tunes it for Twinkly pixels (the same curve as the by-eye **Warm white** preset) and sends it exactly like Set color, so it can fade and the **Color matches** feedback sees it. It is an approximation: adjust by eye. On RGBW strings the white LEDs are not used. On AWW strings it goes from amber (below 2700 K) through warm white to cool white; that mapping has not been checked on hardware.
+
+**Fades:** Set brightness, Adjust brightness, Set color and Set white color temperature have a **Fade time** in seconds (0 is instant). The controller has no fade command, so Companion sends small steps: about 20 a second with OSC and 8 a second with REST. Verified on PRO firmware 4.1.0 with both trees of a group.
 
 - A fade needs a known starting point: the current brightness (state reading on, or a level you set earlier), or for color, lights already showing a solid color. If it isn't known, the change is sent instantly and the log says so.
 - With the brightness filter off, a fade starts from 100%.
@@ -107,11 +110,11 @@ Twinkly Pro reports which kind of LED strings are on a controller (`led_profile`
 
 ### Discovery
 
-Twinkly doesn't document discovery, but Pro controllers answer the same UDP broadcast probe (port 5555) as Twinkly lights. The **Rescan network for controllers** action broadcasts it on every network interface, refreshes the **Discovered device** list and writes the replies to the module log. For each Pro controller it also reads the controller's name as set in the app, its model, its group role (master, slave, or not in a group), and whether OSC and Art-Net are on. This step needs no login.
+Twinkly doesn't document discovery, but Pro controllers answer the same UDP broadcast probe (port 5555) as Twinkly lights. The **Rescan network for controllers** action broadcasts it on every network interface and also sends it to each address in those networks' private subnets (up to a /22), for setups where broadcasts don't get through, such as Companion in a container or on a separate VLAN, refreshes the **Discovered device** list and writes the replies to the module log. For each Pro controller it also reads the controller's name as set in the app, its model, its group role (master, slave, or not in a group), how many lights it drives (with bytes per light and frame rate where the controller reports them), and whether OSC and Art-Net are on. This step needs no login.
 
 - Twinkly Pro controllers reply with a name like `TwPRO_a00f6c`. The suffix is the last 3 bytes of the controller's MAC address. The log shows a **suggested device ID** (e.g. `TwPRO304950a00f6c`). The `304950` prefix comes from Twinkly's OSC guide and was confirmed on three PRO controllers (TWPRO1500ETHP). Other models may differ, so check the suggestion against the MAC in the Twinkly Pro app before relying on it.
 - Twinkly lights (`Twinkly_XXXXXX`) also reply. They have no OSC; use them with the REST control method.
-- Scanning only finds controllers on subnets that Companion's machine has a network interface on, and only where broadcast is allowed.
+- Scanning only finds controllers on subnets that Companion's machine has a network interface on, and only where the probe can reach the controllers: the sweep covers private subnets up to a /22, so a larger network still relies on broadcast.
 
 The scan was verified on PRO controllers only. You don't need it to use the module: use the controller IP or a broadcast address with a wildcard target.
 

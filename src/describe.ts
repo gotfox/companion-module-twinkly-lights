@@ -29,11 +29,23 @@ export async function describeControllers(devices: readonly DiscoveredDevice[]):
 
 const yesNo = (v: boolean | null): string => (v === null ? '?' : v ? 'on' : 'off')
 
-/** One log line per controller, e.g. `"Yard Christmas Tree Back" TWPRO1500ETHP, group master, OSC on, Art-Net off` */
+/** `1500 lights (3 bytes each, 25 fps)`, with only the parts the controller reported. Empty if none were. */
+function lightsNote(g: Gestalt): string {
+	const details = [
+		g.bytesPerLed === null ? '' : `${g.bytesPerLed} bytes each`,
+		g.frameRate === null ? '' : `${g.frameRate} fps`,
+	].filter(Boolean)
+	const count = g.ledCount === null ? '' : `${g.ledCount} lights`
+	if (!count) return details.join(', ')
+	return details.length > 0 ? `${count} (${details.join(', ')})` : count
+}
+
+/** One log line per controller, e.g. `"Yard Christmas Tree Back" TWPRO1500ETHP, group master, 1500 lights, OSC on, Art-Net off` */
 export function describeLine(g: Gestalt): string {
 	const role = g.groupRole === 'none' ? 'not in a group' : `group ${g.groupRole}`
 	const leds = g.ledProfile && g.ledProfile !== 'RGB' ? `, ${g.ledProfile} LEDs` : ''
-	return `"${g.deviceName}" ${g.productCode || '?'}, ${role}${leds}, OSC ${yesNo(g.oscEnabled)}, Art-Net ${yesNo(g.artnetEnabled)}`
+	const lights = lightsNote(g)
+	return `"${g.deviceName}" ${g.productCode || '?'}, ${role}${lights ? `, ${lights}` : ''}${leds}, OSC ${yesNo(g.oscEnabled)}, Art-Net ${yesNo(g.artnetEnabled)}`
 }
 
 /** What a color means on LEDs that are not plain RGB. Empty for RGB and when the type is unknown. */
