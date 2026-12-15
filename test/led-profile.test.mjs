@@ -181,3 +181,33 @@ test('the description line says how many lights, bytes per light and frame rate,
 	assert.doesNotMatch(describeLine(g({})), /lights|fps|bytes/)
 	assert.match(describeLine(g({ number_of_led: 'many', bytes_per_led: null })), /^"Tree" TW1, not in a group, OSC/)
 })
+
+test('Kelvin warm white: RGB strings get a warm-to-cool color tuned for pixels', async () => {
+	const { kelvinToLightColor, kelvinToDisplayRgb, clampKelvin, MIN_KELVIN, MAX_KELVIN } =
+		await import('../dist/color.js')
+	const warm = kelvinToLightColor(2700, 'RGB')
+	const cool = kelvinToLightColor(6500, 'RGB')
+	assert.ok(warm.red === 255 && warm.green < 120 && warm.blue < 40, JSON.stringify(warm))
+	// 6500 K is daylight: close to plain white, a little warmer than the blue-tinted Cool white preset
+	assert.ok(cool.red === 255 && cool.green > 230 && cool.blue > 230, JSON.stringify(cool))
+	// out-of-range values are held at the top of the range
+	assert.deepEqual(kelvinToDisplayRgb(9000), kelvinToDisplayRgb(6500))
+	assert.deepEqual(kelvinToDisplayRgb(6500), { red: 255, green: 254, blue: 250 })
+	// the by-eye presets were tuned to about the same curve: 3000 K is close to the Warm white preset
+	const preset = kelvinToLightColor(3000, 'RGBW')
+	assert.ok(Math.abs(preset.green - 110) < 40 && Math.abs(preset.blue - 30) < 30, JSON.stringify(preset))
+	assert.deepEqual(kelvinToLightColor(2700, 'RGBW'), warm)
+	assert.deepEqual(kelvinToLightColor(2700, ''), warm)
+	assert.equal(clampKelvin(100), MIN_KELVIN)
+	assert.equal(clampKelvin(99999), MAX_KELVIN)
+	assert.equal(clampKelvin(NaN), 2700)
+})
+
+test('Kelvin warm white: AWW strings go amber, warm white, cool white', async () => {
+	const { kelvinToLightColor } = await import('../dist/color.js')
+	assert.deepEqual(kelvinToLightColor(2000, 'AWW'), { red: 255, green: 0, blue: 0 })
+	assert.deepEqual(kelvinToLightColor(2700, 'AWW'), { red: 0, green: 255, blue: 0 })
+	assert.deepEqual(kelvinToLightColor(6500, 'AWW'), { red: 0, green: 0, blue: 255 })
+	const mid = kelvinToLightColor(4600, 'AWW')
+	assert.ok(mid.green === 255 && mid.blue === 255 && mid.red === 0, JSON.stringify(mid))
+})

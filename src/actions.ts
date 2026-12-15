@@ -3,7 +3,7 @@ import type ModuleInstance from './main.js'
 import { oscInt, oscString } from './osc.js'
 import { PRODUCT_CHOICES, TARGET_MODE_CHOICES } from './twinkly.js'
 import { runScan } from './scan.js'
-import { rgbFromNumber } from './color.js'
+import { clampKelvin, DEFAULT_KELVIN, kelvinToLightColor, MAX_KELVIN, MIN_KELVIN, rgbFromNumber } from './color.js'
 import { MAX_FADE_SECONDS } from './fade.js'
 import {
 	adjustBrightness,
@@ -29,6 +29,7 @@ export type ActionsSchema = {
 	brightness_adjust: { options: TargetOptions & { delta: number; fade: number } }
 	brightness_filter: { options: TargetOptions & { enabled: boolean } }
 	color_set: { options: TargetOptions & { color: number; fade: number } }
+	color_temperature: { options: TargetOptions & { kelvin: number; fade: number } }
 	raw_osc: { options: TargetOptions & { path: string; types: string; values: string } }
 	scan: { options: Record<string, never> }
 }
@@ -294,6 +295,30 @@ export function UpdateActions(self: ModuleInstance): void {
 			],
 			callback: async ({ options }) => {
 				const color = rgbFromNumber(Number(options.color))
+				const fades = colorFades(self, options, options.fade, color)
+				await settle(self, fades, setColor(self, options, color, options.fade))
+			},
+		},
+
+		color_temperature: {
+			name: 'Set white color temperature (Kelvin)',
+			description: `Show white of a given temperature, ${MIN_KELVIN} K (warm candlelight) to ${MAX_KELVIN} K (cool daylight). The color is worked out from the temperature and sent as RGB, then tuned for Twinkly pixels, so it is an approximation to adjust by eye. On RGBW strings the white LEDs are not used. On AWW strings it fades from amber through warm white to cool white (not yet checked on hardware). Optionally fade from the color already showing.`,
+			options: [
+				...targetFields,
+				{
+					id: 'kelvin',
+					type: 'number',
+					label: `Color temperature (K, ${MIN_KELVIN}-${MAX_KELVIN})`,
+					default: DEFAULT_KELVIN,
+					min: MIN_KELVIN,
+					max: MAX_KELVIN,
+					step: 100,
+					clampValues: true,
+				},
+				fadeField,
+			],
+			callback: async ({ options }) => {
+				const color = kelvinToLightColor(clampKelvin(Number(options.kelvin)), self.device?.ledProfile ?? '')
 				const fades = colorFades(self, options, options.fade, color)
 				await settle(self, fades, setColor(self, options, color, options.fade))
 			},
