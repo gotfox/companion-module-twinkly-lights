@@ -127,7 +127,12 @@ test('RGB, RGBW and Twinkly (Squares) controllers get the RGB presets and not th
 
 test('before the controller is known, both sets are offered', () => {
 	assert.deepEqual(sectionsFor(null, null), { rgb: true, aww: true, strayRgb: false, strayAww: false })
-	assert.deepEqual(sectionsFor(gestaltWith(undefined), 'pro'), { rgb: true, aww: true, strayRgb: false, strayAww: false })
+	assert.deepEqual(sectionsFor(gestaltWith(undefined), 'pro'), {
+		rgb: true,
+		aww: true,
+		strayRgb: false,
+		strayAww: false,
+	})
 })
 
 test('a profile the module does not recognise offers both preset sets instead of guessing', () => {
@@ -137,13 +142,42 @@ test('a profile the module does not recognise offers both preset sets instead of
 })
 
 test('AWW on a Twinkly (consumer) light is not assumed to map like Pro, so both sets are offered', () => {
-	assert.deepEqual(sectionsFor(gestaltWith('AWW'), 'consumer'), { rgb: true, aww: true, strayRgb: false, strayAww: false })
+	assert.deepEqual(sectionsFor(gestaltWith('AWW'), 'consumer'), {
+		rgb: true,
+		aww: true,
+		strayRgb: false,
+		strayAww: false,
+	})
 })
 
 test('every preset has its own name, so the AWW and RGB sets cannot be confused when both are shown', () => {
 	let built
-	UpdatePresets({ content: undefined, device: null, deviceFamily: null, setPresetDefinitions: (_s, presets) => (built = presets) })
+	UpdatePresets({
+		content: undefined,
+		device: null,
+		deviceFamily: null,
+		setPresetDefinitions: (_s, presets) => (built = presets),
+	})
 	const names = Object.values(built).map((p) => p.name)
 	assert.equal(new Set(names).size, names.length)
 	assert.equal(built.aww_warm_white.name, 'Color: AWW Warm white')
+})
+
+test('the description line says how many lights, bytes per light and frame rate, when reported', () => {
+	const g = (extra) =>
+		parseGestalt({
+			product_code: 'TW1',
+			device_name: 'Tree',
+			group: { mode: 'none', uid: '' },
+			result: { code: 1000 },
+			...extra,
+		})
+	assert.match(
+		describeLine(g({ number_of_led: 400, bytes_per_led: 3, frame_rate: 25 })),
+		/, 400 lights \(3 bytes each, 25 fps\), OSC/,
+	)
+	assert.match(describeLine(g({ number_of_led: 1500 })), /, 1500 lights, OSC/)
+	assert.match(describeLine(g({ frame_rate: 12 })), /, 12 fps, OSC/)
+	assert.doesNotMatch(describeLine(g({})), /lights|fps|bytes/)
+	assert.match(describeLine(g({ number_of_led: 'many', bytes_per_led: null })), /^"Tree" TW1, not in a group, OSC/)
 })
