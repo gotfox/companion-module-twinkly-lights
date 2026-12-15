@@ -67,6 +67,55 @@ export function interfaceBroadcastAddresses(): string[] {
 	return [...out]
 }
 
+const isPrivateIPv4 = (o: readonly number[]): boolean =>
+	o[0] === 10 || (o[0] === 172 && o[1] >= 16 && o[1] <= 31) || (o[0] === 192 && o[1] === 168)
+
+/** Largest subnet swept host by host: a /22 has 1022 hosts. Anything bigger is left to broadcast. */
+export const MAX_SWEEP_HOSTS = 1022
+
+/**
+ * Every host address in the private IPv4 subnet `ip`/`netmask` except `ip` itself, or an empty list if
+ * the address is not private, the mask is malformed, or the subnet is larger than MAX_SWEEP_HOSTS.
+ */
+export function subnetHosts(ip: string, netmask: string): string[] {
+	const a = ip.split('.').map(Number)
+	const m = netmask.split('.').map(Number)
+	if (a.length !== 4 || m.length !== 4 || [...a, ...m].some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return []
+	if (!isPrivateIPv4(a)) return []
+	const toInt = (o: readonly number[]): number => ((o[0] << 24) | (o[1] << 16) | (o[2] << 8) | o[3]) >>> 0
+	const mask = toInt(m)
+	const self = toInt(a)
+	const network = (self & mask) >>> 0
+	const broadcast = (network | ~mask) >>> 0
+	const count = broadcast - network - 1
+	// A valid mask is contiguous ones, so the host bits (~mask) are all ones: one less than a power of two
+	const hostBits = ~mask >>> 0
+	if ((hostBits & (hostBits + 1)) !== 0) return []
+	if (count < 1 || count > MAX_SWEEP_HOSTS) return []
+	const out: string[] = []
+	for (let n = network + 1; n < broadcast; n++) {
+		if (n === self) continue
+		out.push(`${n >>> 24}.${(n >>> 16) & 255}.${(n >>> 8) & 255}.${n & 255}`)
+	}
+	return out
+}
+
+/**
+ * Addresses to probe one by one, for networks where a broadcast does not get through (a container on
+ * its own network, a VLAN, some Wi-Fi bridges). Every non-internal private IPv4 interface contributes
+ * its subnet's hosts.
+ */
+export function sweepAddresses(): string[] {
+	const out = new Set<string>()
+	for (const infos of Object.values(os.networkInterfaces())) {
+		for (const info of infos ?? []) {
+			if (info.family !== 'IPv4' || info.internal) continue
+			for (const host of subnetHosts(info.address, info.netmask)) out.add(host)
+		}
+	}
+	return [...out]
+}
+
 /** Printable ASCII of a buffer, e.g. a device name such as "TwPRO_a00f6c". */
 export function printable(buf: Buffer): string {
 	return buf
@@ -135,18 +184,20 @@ export function scanTargets(extraBroadcast: string | undefined): string[] {
 }
 
 export async function scanForDevices(extraBroadcast: string | undefined, timeoutMs = 2500): Promise<ScanResult> {
-	return probeTargets(scanTargets(extraBroadcast), timeoutMs)
+	return probeTargets(scanTargets(extraBroadcast), timeoutMs, DISCOVERY_PORT, sweepAddresses())
 }
 
 /**
  * Send the discovery probe to each target and collect replies until `timeoutMs`.
  * A failed send to one target is recorded and the scan carries on. It only rejects if the socket
- * itself fails or the probe could not be sent to any target.
+ * itself fails or the probe could not be sent to any target. `sweep` addresses get the same probe as
+ * plain unicast; failures there are ignored, since most addresses in a subnet have nobody to reach.
  */
 export async function probeTargets(
 	targets: readonly string[],
 	timeoutMs = 2500,
 	port = DISCOVERY_PORT,
+	sweep: readonly string[] = [],
 ): Promise<ScanResult> {
 	return new Promise((resolve, reject) => {
 		const found = new Map<string, DiscoveredDevice>()
@@ -206,6 +257,7 @@ export async function probeTargets(
 					if (err && !done) recordFailure(target, err)
 				})
 			}
+			for (const host of sweep) socket.send(PROBE, port, host, () => undefined)
 		})
 	})
 }

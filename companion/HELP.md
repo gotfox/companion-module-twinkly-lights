@@ -107,11 +107,11 @@ Twinkly Pro reports which kind of LED strings are on a controller (`led_profile`
 
 ### Discovery
 
-Twinkly doesn't document discovery, but Pro controllers answer the same UDP broadcast probe (port 5555) as Twinkly lights. The **Rescan network for controllers** action broadcasts it on every network interface, refreshes the **Discovered device** list and writes the replies to the module log. For each Pro controller it also reads the controller's name as set in the app, its model, its group role (master, slave, or not in a group), and whether OSC and Art-Net are on. This step needs no login.
+Twinkly doesn't document discovery, but Pro controllers answer the same UDP broadcast probe (port 5555) as Twinkly lights. The **Rescan network for controllers** action broadcasts it on every network interface and also sends it to each address in those networks' private subnets (up to a /22), for setups where broadcasts don't get through, such as Companion in a container or on a separate VLAN, refreshes the **Discovered device** list and writes the replies to the module log. For each Pro controller it also reads the controller's name as set in the app, its model, its group role (master, slave, or not in a group), and whether OSC and Art-Net are on. This step needs no login.
 
 - Twinkly Pro controllers reply with a name like `TwPRO_a00f6c`. The suffix is the last 3 bytes of the controller's MAC address. The log shows a **suggested device ID** (e.g. `TwPRO304950a00f6c`). The `304950` prefix comes from Twinkly's OSC guide and was confirmed on three PRO controllers (TWPRO1500ETHP). Other models may differ, so check the suggestion against the MAC in the Twinkly Pro app before relying on it.
 - Twinkly lights (`Twinkly_XXXXXX`) also reply. They have no OSC; use them with the REST control method.
-- Scanning only finds controllers on subnets that Companion's machine has a network interface on, and only where broadcast is allowed.
+- Scanning only finds controllers on subnets that Companion's machine has a network interface on, and only where the probe can reach the controllers: the sweep covers private subnets up to a /22, so a larger network still relies on broadcast.
 
 The scan was verified on PRO controllers only. You don't need it to use the module: use the controller IP or a broadcast address with a wildcard target.
 
