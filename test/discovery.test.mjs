@@ -3,6 +3,9 @@ import assert from 'node:assert/strict'
 import dgram from 'node:dgram'
 import { subnetHosts, probeTargets, PROBE, MAX_SWEEP_HOSTS } from '../dist/discovery.js'
 
+// An IPv6 literal on the IPv4 probe socket fails to send immediately, with no DNS lookup involved
+const UNSENDABLE_TARGET = '::1'
+
 test('subnetHosts lists every other host in a /24', () => {
 	const hosts = subnetHosts('192.168.1.10', '255.255.255.0')
 	assert.equal(hosts.length, 253)
@@ -58,10 +61,10 @@ test('probeTargets still finds sweep devices when every broadcast send fails', a
 			)
 	})
 	try {
-		const result = await probeTargets(['no-such-host.invalid'], 500, device.address().port, ['127.0.0.1'])
+		const result = await probeTargets([UNSENDABLE_TARGET], 500, device.address().port, ['127.0.0.1'])
 		assert.equal(result.devices.length, 1)
 		assert.equal(result.failedTargets.length, 1)
-		assert.equal(result.failedTargets[0].target, 'no-such-host.invalid')
+		assert.equal(result.failedTargets[0].target, UNSENDABLE_TARGET)
 	} finally {
 		device.close()
 	}

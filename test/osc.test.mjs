@@ -3,6 +3,9 @@ import assert from 'node:assert/strict'
 import { encodeOscMessage, oscInt, oscString } from '../dist/osc.js'
 import { buildAddress, deviceId, isValidMac, normaliseMac } from '../dist/twinkly.js'
 
+// An IPv6 literal on the IPv4 probe socket fails to send immediately, with no DNS lookup involved
+const UNSENDABLE_TARGET = '::1'
+
 test('encodes the documented brightness example (ssi enabled A 50)', () => {
 	const buf = encodeOscMessage('/v1/*/led/out/brightness', [oscString('enabled'), oscString('A'), oscInt(50)])
 	assert.equal(buf.length % 4, 0)
@@ -129,11 +132,11 @@ test('scan keeps going when one target fails, and reports the failure', async ()
 	fake.on('message', (_msg, rinfo) => fake.send(reply, rinfo.port, rinfo.address))
 	await new Promise((resolve) => fake.bind(0, '127.0.0.1', resolve))
 	try {
-		const result = await probeTargets(['no-such-host.invalid', '127.0.0.1'], 500, fake.address().port)
+		const result = await probeTargets([UNSENDABLE_TARGET, '127.0.0.1'], 500, fake.address().port)
 		assert.equal(result.devices.length, 1)
 		assert.equal(result.devices[0].suggestedId, 'TwPRO304950a00f6c')
 		assert.equal(result.failedTargets.length, 1)
-		assert.equal(result.failedTargets[0].target, 'no-such-host.invalid')
+		assert.equal(result.failedTargets[0].target, UNSENDABLE_TARGET)
 	} finally {
 		fake.close()
 	}
@@ -141,5 +144,5 @@ test('scan keeps going when one target fails, and reports the failure', async ()
 
 test('scan rejects only when every target fails', async () => {
 	const { probeTargets } = await import('../dist/discovery.js')
-	await assert.rejects(probeTargets(['no-such-host.invalid'], 500, 9))
+	await assert.rejects(probeTargets([UNSENDABLE_TARGET], 500, 9))
 })
