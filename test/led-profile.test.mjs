@@ -208,6 +208,35 @@ test('Kelvin warm white: AWW strings go amber, warm white, cool white', async ()
 	assert.deepEqual(kelvinToLightColor(2000, 'AWW'), { red: 255, green: 0, blue: 0 })
 	assert.deepEqual(kelvinToLightColor(2700, 'AWW'), { red: 0, green: 255, blue: 0 })
 	assert.deepEqual(kelvinToLightColor(6500, 'AWW'), { red: 0, green: 0, blue: 255 })
-	const mid = kelvinToLightColor(4600, 'AWW')
-	assert.ok(mid.green === 255 && mid.blue === 255 && mid.red === 0, JSON.stringify(mid))
+})
+
+test('Kelvin warm white: AWW crossfades between neighbouring LEDs', async () => {
+	const { kelvinToLightColor } = await import('../dist/color.js')
+	// Halfway between amber and warm white, and between warm and cool white: half and half of each
+	assert.deepEqual(kelvinToLightColor(2350, 'AWW'), { red: 128, green: 128, blue: 0 })
+	assert.deepEqual(kelvinToLightColor(4600, 'AWW'), { red: 0, green: 128, blue: 128 })
+	// A quarter of the way from warm to cool white: three parts warm, one part cool
+	assert.deepEqual(kelvinToLightColor(3650, 'AWW'), { red: 0, green: 191, blue: 64 })
+})
+
+test('Kelvin warm white: AWW keeps the total light steady, so every temperature is as bright as the next', async () => {
+	const { kelvinToLightColor, MIN_KELVIN, MAX_KELVIN } = await import('../dist/color.js')
+	for (let k = MIN_KELVIN; k <= MAX_KELVIN; k += 50) {
+		const { red, green, blue } = kelvinToLightColor(k, 'AWW')
+		const total = red + green + blue
+		// The LED drives of the two LEDs in use always add up to full, give or take rounding
+		assert.ok(Math.abs(total - 255) <= 1, `${k} K adds up to ${total}`)
+	}
+})
+
+test('Kelvin warm white: AWW never lights amber and cool white together, and runs smoothly', async () => {
+	const { kelvinToLightColor, MIN_KELVIN, MAX_KELVIN } = await import('../dist/color.js')
+	let prev = kelvinToLightColor(MIN_KELVIN, 'AWW')
+	for (let k = MIN_KELVIN; k <= MAX_KELVIN; k += 50) {
+		const c = kelvinToLightColor(k, 'AWW')
+		assert.ok(c.red === 0 || c.blue === 0, `${k} K lights amber and cool white together: ${JSON.stringify(c)}`)
+		// Moving warmer to cooler: amber only falls, cool white only rises
+		assert.ok(c.red <= prev.red && c.blue >= prev.blue, `${k} K moves the wrong way: ${JSON.stringify(c)}`)
+		prev = c
+	}
 })

@@ -186,8 +186,11 @@ const AWW_WARM_KELVIN = 2700
 /**
  * What to send a string to show white of this temperature.
  * RGB and RGBW (white LEDs are not used): the screen color through the pixel curve.
- * AWW (red is amber, green is warm white, blue is cool white): amber below 2700 K, then a fade from warm
- * to cool white, each kept at full strength until the other takes over. Not yet checked on hardware.
+ * AWW (red is amber, green is warm white, blue is cool white): amber at 2000 K, warm white at 2700 K and
+ * cool white at 6500 K, with a crossfade between neighbours. The two LEDs' drives add up to full, so the
+ * total light stays as bright as a single LED at full strength and amber and cool white are never lit
+ * together. (The Twinkly app's own AWW whites blend after the pixel curve instead, which is dimmer in the
+ * middle of each fade.)
  */
 export function kelvinToLightColor(kelvin: number, ledProfile: string): RgbColor {
 	const k = clampKelvin(kelvin)
@@ -197,7 +200,7 @@ export function kelvinToLightColor(kelvin: number, ledProfile: string): RgbColor
 			return { red: clampByte(255 * amber), green: clampByte(255 * (1 - amber)), blue: 0 }
 		}
 		const cool = (k - AWW_WARM_KELVIN) / (MAX_KELVIN - AWW_WARM_KELVIN)
-		return { red: 0, green: clampByte(255 * Math.min(1, 2 * (1 - cool))), blue: clampByte(255 * Math.min(1, 2 * cool)) }
+		return { red: 0, green: clampByte(255 * (1 - cool)), blue: clampByte(255 * cool) }
 	}
 	const d = kelvinToDisplayRgb(k)
 	const curve = (c: number): number => clampByte(255 * Math.pow(c / 255, PIXEL_GAMMA))
