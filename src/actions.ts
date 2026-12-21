@@ -302,7 +302,7 @@ export function UpdateActions(self: ModuleInstance): void {
 
 		color_temperature: {
 			name: 'Set white color temperature (Kelvin)',
-			description: `Show white of a given temperature, ${MIN_KELVIN} K (warm candlelight) to ${MAX_KELVIN} K (cool daylight). The color is worked out from the temperature and sent as RGB, then tuned for Twinkly pixels, so it is an approximation to adjust by eye. On RGBW strings the white LEDs are not used. On AWW strings it fades from amber through warm white to cool white (not yet checked on hardware). Optionally fade from the color already showing.`,
+			description: `Show white of a given temperature, ${MIN_KELVIN} K (warm candlelight) to ${MAX_KELVIN} K (cool daylight). The color is worked out from the temperature and sent as RGB, then tuned for Twinkly pixels, so it is an approximation to adjust by eye. On RGBW strings the white LEDs are not used. On AWW strings it crossfades from amber (2000 K) through warm white (2700 K) to cool white (6500 K) at full brightness. Optionally fade from the color already showing.`,
 			options: [
 				...targetFields,
 				{
