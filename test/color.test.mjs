@@ -1,6 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { COLOR_PRESETS, clampByte, colorHex, colorToNumber, contrastText, rgbFromNumber, sameColor } from '../dist/color.js'
+import {
+	COLOR_PRESETS,
+	clampByte,
+	colorHex,
+	colorToNumber,
+	contrastText,
+	rgbFromNumber,
+	sameColor,
+} from '../dist/color.js'
 import { colorVariable } from '../dist/state.js'
 
 test('the color variable is empty unless the lights are in color mode', () => {
@@ -62,7 +70,10 @@ test('no two color presets are the same color', () => {
 test('the warm presets run orange, amber, gold, yellow, each with more green than the last', () => {
 	const green = (id) => COLOR_PRESETS.find((p) => p.id === id)?.color.green
 	const [orange, amber, gold, yellow] = ['orange', 'amber', 'gold', 'yellow'].map(green)
-	assert.ok([orange, amber, gold, yellow].every((g) => g !== undefined), 'all four presets exist')
+	assert.ok(
+		[orange, amber, gold, yellow].every((g) => g !== undefined),
+		'all four presets exist',
+	)
 	assert.ok(orange < amber && amber < gold && gold < yellow)
 })
 

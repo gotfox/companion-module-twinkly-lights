@@ -304,6 +304,15 @@ A slave ignores OSC color sent to it directly, so commands go to the group maste
 
 **Retail lights report the LED type too (2026-12-20).** The Line (TWL100STW) and the Squares (TWQ064STW) put `led_profile` at the top level of `/xled/v1/gestalt`, not in `device_config`, and both say "RGB". The module reads either place.
 
+**Fade out on retail lights (2026-12-20).** On a Line and Squares over REST, the "Fade out 5 s" preset jittered, snapped back to full at the end, then faded out again by itself. A single `led/out/brightness` of 0 explains it: about 60 ms later the light reads mode `off` with brightness reset to 100. The light's own off command works and keeps the stored brightness, but setting a brightness while it is off switches it back on (mode back to what it was, here `movie`, at that brightness). So a change to 0 on these lights stops at 1%, sends off, and leaves the stored brightness at 1%; a fade in from there starts with a brightness step, which switches the light on at 1% and carries on up. Pro stays on at 0, so it is unchanged. Checked with the module's real `setBrightness`, `RestController` and `LiveConnection`, 5 s fades, polling off and on (2 s):
+
+| Light   | Fade out                         | Fade in                                    | Result                                           |
+| ------- | -------------------------------- | ------------------------------------------ | ------------------------------------------------ |
+| Line    | 32-35 steps, then off, stays off | 26-34 steps, back on in "Zmas snake" at 99 | smooth, no snap back, polling made no difference |
+| Squares | 19 steps, then off, stays off    | 19-22 steps, back on in its previous mode  | smooth but each step visible, same with polling  |
+
+The Squares answer slowly, so a 5 s fade is only about 19 steps; there is no way around that. A light that was in colour mode before the off came back in colour mode, and one on a playlist came back on the playlist. The module records the mode as unknown after a fade in from off until the next poll reads it.
+
 **Wildcard fades** (the module's real `setColor`, `setBrightness` and `OscController`, default target `TwPRO*`, sent to the master IP, state marked as read back):
 
 | Fade                         | Took    | Commands | Result                                                 |
