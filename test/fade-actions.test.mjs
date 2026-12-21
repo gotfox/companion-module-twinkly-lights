@@ -32,16 +32,23 @@ const fakeClock = () => {
 }
 
 /** A stand-in for the module instance with just what the fade helpers use. */
-function fakeHost(state = {}, kind = 'osc') {
+function fakeHost(state = {}, kind = 'osc', zeroBrightnessIsOff = false) {
 	const host = {
 		state: { ...initialState(), ...state },
 		fader: new Fader(fakeClock()),
 		sentBrightness: [],
 		sentColor: [],
 		sentColorOptions: [],
+		sentOff: 0,
 		logs: [],
 		controller: {
 			kind,
+			zeroBrightnessIsOff,
+			off: async () => {
+				host.sentOff += 1
+				host.sentBrightness.push('off')
+				return true
+			},
 			brightness: async (_target, command) => {
 				host.sentBrightness.push(command)
 				return true
@@ -84,7 +91,10 @@ test('set brightness with a fade steps down to the target, absolute and enabled'
 	const values = host.sentBrightness.map((c) => c.value)
 	assert.ok(values.length >= 5, `expected several steps, got ${values.length}`)
 	assert.equal(values.at(-1), 50)
-	assert.deepEqual(values, [...values].sort((a, b) => b - a))
+	assert.deepEqual(
+		values,
+		[...values].sort((a, b) => b - a),
+	)
 	for (const c of host.sentBrightness) {
 		assert.equal(c.mode, 'enabled')
 		assert.equal(c.type, 'A')
@@ -154,7 +164,10 @@ test('a color fade runs from the current color when already in color mode', asyn
 	assert.ok(host.sentColor.length > 2)
 	assert.deepEqual(host.sentColor.at(-1), { red: 100, green: 50, blue: 0 })
 	const reds = host.sentColor.map((c) => c.red)
-	assert.deepEqual(reds, [...reds].sort((a, b) => a - b))
+	assert.deepEqual(
+		reds,
+		[...reds].sort((a, b) => a - b),
+	)
 	assert.deepEqual(host.state.color, { red: 100, green: 50, blue: 0 })
 })
 
@@ -397,7 +410,12 @@ test('a command to a wildcard replaces fades on the controllers it covers, and t
 })
 
 test('a wildcard target has no single starting level, so it is sent instantly', async () => {
-	const host = fakeHost({ brightness: 20, brightnessFilter: 'enabled', mode: 'color', color: { red: 0, green: 0, blue: 0 } })
+	const host = fakeHost({
+		brightness: 20,
+		brightnessFilter: 'enabled',
+		mode: 'color',
+		color: { red: 0, green: 0, blue: 0 },
+	})
 	for (const id of ['*', 'TwPRO*']) {
 		assert.equal(brightnessFades(host, { id }, 2, 100), false, `${id}: brightness`)
 		assert.equal(adjustFades(host, { id }, 2, 20), false, `${id}: adjust`)
@@ -407,13 +425,25 @@ test('a wildcard target has no single starting level, so it is sent instantly', 
 	assert.deepEqual(host.sentBrightness, [{ mode: 'enabled', type: 'A', value: 100 }])
 	assert.ok(host.logs.some(([level]) => level === 'warn'))
 	// A single controller still fades from the state, and REST is not affected by the target
-	assert.equal(brightnessFades(fakeHost({ brightness: 20, brightnessFilter: 'enabled' }), { id: 'TwPROa' }, 2, 100), true)
-	assert.equal(brightnessFades(fakeHost({ brightness: 20, brightnessFilter: 'enabled' }, 'rest'), { id: '*' }, 2, 100), true)
+	assert.equal(
+		brightnessFades(fakeHost({ brightness: 20, brightnessFilter: 'enabled' }), { id: 'TwPROa' }, 2, 100),
+		true,
+	)
+	assert.equal(
+		brightnessFades(fakeHost({ brightness: 20, brightnessFilter: 'enabled' }, 'rest'), { id: '*' }, 2, 100),
+		true,
+	)
 })
 
 test('a wildcard fades from the state read back from the connection controller, which is the only one it reaches', async () => {
 	// Over OSC a wildcard goes to the configured IP, so it reaches that controller and its group, which follow it
-	const read = { source: 'controller', brightness: 20, brightnessFilter: 'enabled', mode: 'color', color: { red: 0, green: 0, blue: 0 } }
+	const read = {
+		source: 'controller',
+		brightness: 20,
+		brightnessFilter: 'enabled',
+		mode: 'color',
+		color: { red: 0, green: 0, blue: 0 },
+	}
 	for (const id of ['*', 'TwPRO*']) {
 		const host = fakeHost(read)
 		assert.equal(brightnessFades(host, { id }, 2, 100), true, `${id}: brightness`)
@@ -434,9 +464,17 @@ test('a wildcard fades from the state read back from the connection controller, 
 
 test('a wildcard still has no starting point when the state is only assumed, or the target overrides the default', () => {
 	const assumed = fakeHost({ source: 'assumed', brightness: 20, brightnessFilter: 'enabled' })
-	assert.equal(brightnessFades(assumed, { id: 'TwPRO*' }, 2, 100), false, 'a broadcast address can reach controllers in other states')
+	assert.equal(
+		brightnessFades(assumed, { id: 'TwPRO*' }, 2, 100),
+		false,
+		'a broadcast address can reach controllers in other states',
+	)
 	const read = fakeHost({ source: 'controller', brightness: 20, brightnessFilter: 'enabled' })
-	assert.equal(brightnessFades(read, { target: 'wildcard', id: '*' }, 2, 100), false, 'an override is not the connection controller')
+	assert.equal(
+		brightnessFades(read, { target: 'wildcard', id: '*' }, 2, 100),
+		false,
+		'an override is not the connection controller',
+	)
 })
 
 test('a command that cannot be addressed cancels nothing', async () => {
@@ -466,4 +504,107 @@ test('a failed send during a fade reports false', async () => {
 	const host = fakeHost({ brightness: 100, brightnessFilter: 'enabled' })
 	host.controller.brightness = async () => false
 	assert.equal(await setBrightness(host, TARGET, 0, 1), false)
+})
+
+// Retail Twinkly lights (Line, Squares) treat brightness 0 as "turn off and reset to full", so a fade to 0
+// stops at 1% and then switches the light off, leaving the stored brightness at 1% for the next fade in.
+const retailHost = (state = {}) =>
+	fakeHost({ brightness: 99, brightnessFilter: 'enabled', mode: 'movie', ...state }, 'rest', true)
+const sentValues = (host) => host.sentBrightness.map((c) => (c === 'off' ? 'off' : c.value))
+
+test('retail lights: a fade to 0 stops at 1%, then switches off, and never sends 0', async () => {
+	const host = retailHost()
+	assert.equal(await setBrightness(host, TARGET, 0, 5), true)
+	const sent = sentValues(host)
+	assert.deepEqual(sent.slice(-2), [1, 'off'])
+	assert.ok(!sent.includes(0), `sent a 0: ${sent}`)
+	assert.equal(sent.filter((v) => v === 'off').length, 1)
+	assert.equal(host.state.brightness, 1)
+	assert.equal(host.state.mode, 'off')
+	assert.equal(host.state.brightnessFilter, 'enabled')
+})
+
+test('retail lights: from 1% a fade to 0 only switches off (a brightness sent to a light that is off turns it on)', async () => {
+	const host = retailHost({ brightness: 1 })
+	assert.equal(await setBrightness(host, TARGET, 0, 5), true)
+	assert.deepEqual(sentValues(host), ['off'])
+	assert.equal(host.state.brightness, 1)
+	assert.equal(host.state.mode, 'off')
+})
+
+test('retail lights: setting 0 without a fade sends 1% and then off', async () => {
+	const host = retailHost()
+	assert.equal(await setBrightness(host, TARGET, 0, 0), true)
+	assert.deepEqual(sentValues(host), [1, 'off'])
+	assert.equal(host.state.brightness, 1)
+	assert.equal(host.state.mode, 'off')
+})
+
+test('retail lights: setting 0 from an unknown level still sends 1% and then off, and says the fade was skipped', async () => {
+	const host = retailHost({ brightness: null, brightnessFilter: 'unknown' })
+	assert.equal(await setBrightness(host, TARGET, 0, 5), true)
+	assert.deepEqual(sentValues(host), [1, 'off'])
+	assert.ok(host.logs.some(([level]) => level === 'warn'))
+})
+
+test('retail lights: anything above 0 is sent as asked', async () => {
+	const host = retailHost()
+	assert.equal(await setBrightness(host, TARGET, 1, 0), true)
+	assert.deepEqual(sentValues(host), [1])
+	assert.equal(host.sentOff, 0)
+	assert.equal(host.state.mode, 'movie')
+})
+
+test('retail lights: a fade up from 1% starts there, and a light that was off is no longer known to be', async () => {
+	const host = retailHost({ brightness: 1, mode: 'off' })
+	assert.equal(await setBrightness(host, TARGET, 99, 5), true)
+	const sent = sentValues(host)
+	assert.ok(sent[0] > 1 && sent[0] < 20, `first step ${sent[0]}`)
+	assert.equal(sent.at(-1), 99)
+	assert.equal(host.sentOff, 0)
+	assert.equal(host.state.brightness, 99)
+	// The first brightness step switches the light back on, but which effect it returns to is not known
+	assert.equal(host.state.mode, 'unknown')
+})
+
+test('retail lights: a fade up from a light that was playing keeps its mode', async () => {
+	const host = retailHost({ brightness: 20, mode: 'movie' })
+	assert.equal(await setBrightness(host, TARGET, 99, 2), true)
+	assert.equal(host.state.mode, 'movie')
+})
+
+test('retail lights: brightnessFades knows 1% to 0 has nothing to fade', () => {
+	assert.equal(brightnessFades(retailHost({ brightness: 50 }), TARGET, 5, 0), true)
+	assert.equal(brightnessFades(retailHost({ brightness: 1 }), TARGET, 5, 0), false)
+	// Other controllers do send 0, so 1% to 0 is a real fade for them
+	assert.equal(
+		brightnessFades(fakeHost({ brightness: 1, brightnessFilter: 'enabled' }, 'rest', false), TARGET, 5, 0),
+		true,
+	)
+})
+
+test('retail lights: a relative change that reaches 0 goes dark the same way', async () => {
+	const host = retailHost({ brightness: 5 })
+	assert.equal(await adjustBrightness(host, TARGET, -10, 0), true)
+	assert.deepEqual(sentValues(host), [1, 'off'])
+	assert.equal(host.state.mode, 'off')
+})
+
+test('retail lights: a relative change that stays above 0 is still sent as a relative change', async () => {
+	const host = retailHost({ brightness: 50 })
+	assert.equal(await adjustBrightness(host, TARGET, -10, 0), true)
+	assert.deepEqual(host.sentBrightness, [{ mode: 'enabled', type: 'R', value: -10 }])
+})
+
+test('other controllers still send a brightness of 0 as 0 and never switch off', async () => {
+	for (const [kind, zero] of [
+		['osc', false],
+		['rest', false],
+	]) {
+		const host = fakeHost({ brightness: 50, brightnessFilter: 'enabled' }, kind, zero)
+		assert.equal(await setBrightness(host, TARGET, 0, 0), true)
+		assert.deepEqual(host.sentBrightness, [{ mode: 'enabled', type: 'A', value: 0 }])
+		assert.equal(host.sentOff, 0)
+		assert.equal(host.state.brightness, 0)
+	}
 })

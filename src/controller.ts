@@ -16,6 +16,11 @@ export interface ColorOptions {
 /** The commands every control method supports. Each returns true if the command was sent. */
 export interface Controller {
 	readonly kind: 'osc' | 'rest'
+	/**
+	 * Does a brightness of 0 switch the light off (and reset its stored brightness to full) instead of just
+	 * making it dark? True for retail Twinkly lights (Line, Squares); a Pro controller stays on at 0.
+	 */
+	readonly zeroBrightnessIsOff: boolean
 	off(target: TargetOptions): Promise<boolean>
 	movie(target: TargetOptions, effect: EffectSelector): Promise<boolean>
 	playlist(target: TargetOptions, index: number): Promise<boolean>
@@ -33,6 +38,7 @@ export interface OscHost {
 
 export class OscController implements Controller {
 	readonly kind = 'osc'
+	readonly zeroBrightnessIsOff = false
 	constructor(
 		private readonly host: OscHost,
 		private readonly log: Logger,
@@ -80,6 +86,7 @@ export type Logger = (level: 'info' | 'warn' | 'error' | 'debug', message: strin
 /** Used while the controller can't take commands (still connecting, wrong method for the device...). */
 export class UnavailableController implements Controller {
 	readonly kind = 'rest'
+	readonly zeroBrightnessIsOff = false
 	constructor(
 		private readonly reason: () => string,
 		private readonly log: Logger,
@@ -161,12 +168,16 @@ export class ContentCache {
 
 export class RestController implements Controller {
 	readonly kind = 'rest'
+	/** Verified on a Twinkly Line and Squares: brightness 0 switches them off and resets the stored level to 100. */
+	readonly zeroBrightnessIsOff: boolean
 	constructor(
 		private readonly client: TwinklyRestClient,
 		private readonly content: ContentCache,
 		private readonly log: Logger,
 		private readonly onSent: () => void,
-	) {}
+	) {
+		this.zeroBrightnessIsOff = client.family === 'consumer'
+	}
 
 	/** Tail of the queue of commands to this controller */
 	private tail: Promise<void> = Promise.resolve()

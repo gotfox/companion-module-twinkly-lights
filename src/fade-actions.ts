@@ -124,13 +124,34 @@ const colorNow = (host: FadeHost, target: TargetOptions): RgbColor | null => {
 	return stateStartsFade(host, target) && host.state.mode === 'color' ? host.state.color : null
 }
 
+/** What a light that treats brightness 0 as off is taken down to instead: the lowest real level, then off. */
+const DARKEST_HELD_BRIGHTNESS = 1
+
+/** What the light is left showing once it has gone dark: off, with no effect or playlist to report. */
+const DARK_STATE = { mode: 'off', effect: '', effectName: '', playlistName: '', playlistUuid: '' } as const
+
+/**
+ * The level a brightness change really aims for, and whether the light is switched off once it gets there.
+ * Retail Twinkly lights switch off at 0 and reset their stored level to full, which would snap a fade out
+ * back to full at its last step. So a change to 0 there stops at 1% and then switches off, leaving the stored
+ * level at 1% for the next fade in. Everything else sends the value as asked.
+ */
+const aimFor = (host: FadeHost, value: number): { level: number; thenOff: boolean } =>
+	value <= 0 && host.controller.zeroBrightnessIsOff
+		? { level: DARKEST_HELD_BRIGHTNESS, thenOff: true }
+		: { level: value, thenOff: false }
+
+/** Is there anything to fade between `from` and the aim? A light going dark is done once it is at 1% or below. */
+const needsFade = (from: number, aim: { level: number; thenOff: boolean }): boolean =>
+	aim.thenOff ? from > aim.level : from !== aim.level
+
 /**
  * Will this brightness change run as a fade? False with no fade time, an unknown starting level, or
  * nothing to fade (already at the target), in which case one command is sent at once instead.
  */
 export function brightnessFades(host: FadeHost, target: TargetOptions, fadeSeconds: number, value: number): boolean {
 	const from = brightnessNow(host, target)
-	return fadeSeconds > 0 && from !== null && from !== value
+	return fadeSeconds > 0 && from !== null && needsFade(from, aimFor(host, value))
 }
 
 /** Will a relative brightness change by `delta` run as a fade? */
@@ -161,25 +182,38 @@ export async function setBrightness(
 	const channel = channelFor(BRIGHTNESS_PREFIX, host, target)
 	const interrupted = host.fader.cancel(channel)
 	cancelFades(host, BRIGHTNESS_PREFIX, target) // fades on overlapping targets would compete with this command
+	const aim = aimFor(host, value)
 	const send = async (level: number): Promise<boolean> =>
 		host.controller.brightness(target, { mode: 'enabled', type: 'A', value: level })
 	const record = (): void => {
-		if (stateApplies(host, target)) host.setState({ brightness: value, brightnessFilter: 'enabled' })
+		if (!stateApplies(host, target)) return
+		// A brightness step switches a retail light on again, but not to which effect: report that as unknown
+		const wakes = host.state.mode === 'off' && host.controller.zeroBrightnessIsOff
+		host.setState({
+			brightness: aim.level,
+			brightnessFilter: 'enabled',
+			...(aim.thenOff ? DARK_STATE : wakes ? { mode: 'unknown' as const } : {}),
+		})
+	}
+	/** Switch off when the aim was to go dark, then record. */
+	const finish = async (): Promise<boolean> => {
+		if (aim.thenOff && !(await host.controller.off(target))) return false
+		record()
+		return true
 	}
 
 	const from = interrupted?.[0] ?? (stateStartsFade(host, target) ? startBrightness(host.state) : null)
-	if (from !== null && fadeSeconds > 0 && from !== value) {
-		const reached = await host.fader.run(channel, [from], [value], timing(host, fadeSeconds), async (level) =>
-			send(level[0] ?? value),
+	if (from !== null && fadeSeconds > 0 && needsFade(from, aim)) {
+		const reached = await host.fader.run(channel, [from], [aim.level], timing(host, fadeSeconds), async (level) =>
+			send(level[0] ?? aim.level),
 		)
-		if (reached) record()
-		return reached
+		return reached ? finish() : false
 	}
 	if (fadeSeconds > 0 && from === null) warnInstant(host, 'the current brightness')
+	// Already dark: a brightness sent to a light that is off would switch it on, so only switch it off
+	if (aim.thenOff && from !== null && from <= aim.level) return finish()
 	// Also when there is nothing to fade: one command still switches the brightness filter on
-	const sent = await send(value)
-	if (sent) record()
-	return sent
+	return (await send(aim.level)) ? finish() : false
 }
 
 /** Change brightness by `delta`. With a fade this becomes an absolute fade to the new level. */
@@ -191,7 +225,9 @@ export async function adjustBrightness(
 ): Promise<boolean> {
 	const channel = channelFor(BRIGHTNESS_PREFIX, host, target)
 	const from = brightnessNow(host, target)
-	if (fadeSeconds > 0 && from !== null) {
+	// A relative step to 0 would switch a retail light off and reset it to full, so it goes dark the same way
+	const reachesZero = from !== null && host.controller.zeroBrightnessIsOff && clampPercent(from + delta) === 0
+	if (from !== null && (fadeSeconds > 0 || reachesZero)) {
 		return setBrightness(host, target, clampPercent(from + delta), fadeSeconds)
 	}
 	const interrupted = host.fader.cancel(channel)

@@ -240,7 +240,8 @@ export function UpdateActions(self: ModuleInstance): void {
 
 		brightness_set: {
 			name: 'Set brightness',
-			description: 'Absolute brightness 0-100 % (also enables the brightness filter), optionally faded.',
+			description:
+				'Absolute brightness 0-100 % (also enables the brightness filter), optionally faded. On Twinkly lights (not Pro), 0 % goes to 1 % and then switches the light off, because the lights treat 0 as off and reset to full.',
 			options: [
 				...targetFields,
 				{ id: 'value', type: 'number', label: 'Brightness (%)', default: 100, min: 0, max: 100, clampValues: true },
