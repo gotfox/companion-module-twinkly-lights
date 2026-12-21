@@ -302,6 +302,8 @@ A slave ignores OSC color sent to it directly, so commands go to the group maste
 
 **AWW strings (the Deck).** `gestalt` reports `device_config.led_profile` ("AWW" on the Deck, "RGB" on the trees; `led_id` 9 and 8) without a login. `led/color` takes RGB only; a `white` field is accepted but reads back black. By eye on the Deck: (255, 0, 0) is amber, (0, 255, 0) warm white, (0, 0, 255) cool white, (0, 255, 255) a cool-leaning white and (0, 255, 110) a neutral white. So AWW takes the RGB channels as amber, warm white and cool white. RGBW strings haven't been tried (not at hand).
 
+**Retail lights report the LED type too (2026-12-20).** The Line (TWL100STW) and the Squares (TWQ064STW) put `led_profile` at the top level of `/xled/v1/gestalt`, not in `device_config`, and both say "RGB". The module reads either place.
+
 **Wildcard fades** (the module's real `setColor`, `setBrightness` and `OscController`, default target `TwPRO*`, sent to the master IP, state marked as read back):
 
 | Fade                         | Took    | Commands | Result                                                 |

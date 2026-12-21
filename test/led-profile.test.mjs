@@ -26,6 +26,47 @@ test('a gestalt without a profile (Twinkly Squares, older firmware) has an empty
 	assert.equal(gestaltWith(42).ledProfile, '')
 })
 
+// A retail Twinkly light (Line, Squares) from /xled/v1/gestalt: the profile is a top-level field
+const retailGestaltWith = (profile) =>
+	parseGestalt({
+		product_code: 'TWL100STW',
+		device_name: 'Line',
+		fw_family: 'S',
+		led_profile: profile,
+		number_of_led: 90,
+		code: 1000,
+	})
+
+test('a retail light reports its LED type at the top level of the gestalt', () => {
+	assert.equal(retailGestaltWith('RGB').ledProfile, 'RGB')
+	assert.equal(retailGestaltWith('aww').ledProfile, 'AWW')
+	assert.equal(retailGestaltWith(undefined).ledProfile, '')
+	assert.equal(retailGestaltWith(7).ledProfile, '')
+	assert.equal(retailGestaltWith('AWW\u001b[31m\n<x>').ledProfile, 'AWW31MX')
+})
+
+test('device_config.led_profile takes precedence over the top-level one', () => {
+	const g = parseGestalt({
+		product_code: 'TWPRO1500ETHP',
+		led_profile: 'RGB',
+		device_config: { led_profile: 'AWW' },
+		result: { code: 1000 },
+	})
+	assert.equal(g.ledProfile, 'AWW')
+	// An empty or missing device_config falls back to the top-level field
+	assert.equal(parseGestalt({ led_profile: 'RGBW', device_config: {}, code: 1000 }).ledProfile, 'RGBW')
+})
+
+test('a retail RGB light gets no LED note and the RGB presets only; a retail AWW light is noted and offered both sets', async () => {
+	const { colorPresetKinds } = await import('../dist/presets.js')
+	assert.doesNotMatch(describeLine(retailGestaltWith('RGB')), /LEDs/)
+	assert.equal(ledProfileNote(retailGestaltWith('RGB')), '')
+	assert.deepEqual(colorPresetKinds('RGB', 'consumer'), { rgb: true, aww: false })
+	assert.match(describeLine(retailGestaltWith('AWW')), /AWW LEDs/)
+	assert.match(ledProfileNote(retailGestaltWith('AWW')), /amber.*warm white.*cool white/i)
+	assert.deepEqual(colorPresetKinds('AWW', 'consumer'), { rgb: true, aww: true })
+})
+
 test('a hostile profile string is stripped to letters and digits', () => {
 	assert.equal(gestaltWith('AWW\u001b[31m\n<x>').ledProfile, 'AWW31MX')
 })

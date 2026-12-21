@@ -40,7 +40,10 @@ export interface Gestalt {
 	artnetEnabled: boolean | null
 	/** Lowercase hex without separators; consumer lights report it, Pro gestalt does not ('') */
 	mac: string
-	/** LED type from device_config.led_profile, upper-case letters and digits: RGB, AWW (amber, warm and cool white), RGBW. Empty when not reported. */
+	/**
+	 * LED type, upper-case letters and digits: RGB, AWW (amber, warm and cool white), RGBW. Pro reports it as
+	 * device_config.led_profile, retail Twinkly lights as a top-level led_profile. Empty when not reported.
+	 */
 	ledProfile: string
 	/** `number_of_led`: how many lights this controller drives. Null when not reported. */
 	ledCount: number | null
@@ -123,7 +126,7 @@ export function parseGestalt(body: unknown): Gestalt {
 		mac: str(b.mac)
 			.replace(/[^0-9a-fA-F]/g, '')
 			.toLowerCase(),
-		ledProfile: parseLedProfile(b.device_config),
+		ledProfile: parseLedProfile(b),
 		ledCount: numOrNull(b.number_of_led),
 		bytesPerLed: numOrNull(b.bytes_per_led),
 		frameRate: numOrNull(b.frame_rate),
@@ -131,9 +134,12 @@ export function parseGestalt(body: unknown): Gestalt {
 }
 
 /** The LED type, cut down to letters and digits because it ends up in logs and variables. */
-function parseLedProfile(deviceConfig: unknown): string {
-	if (!isObject(deviceConfig) || typeof deviceConfig.led_profile !== 'string') return ''
-	return deviceConfig.led_profile.replace(/[^A-Za-z0-9]/g, '').toUpperCase()
+function parseLedProfile(gestalt: Json): string {
+	const raw = isObject(gestalt.device_config) ? gestalt.device_config.led_profile : undefined
+	// Pro keeps it in device_config; retail lights at the top level
+	const profile = typeof raw === 'string' ? raw : gestalt.led_profile
+	if (typeof profile !== 'string') return ''
+	return profile.replace(/[^A-Za-z0-9]/g, '').toUpperCase()
 }
 
 /** `color_config` as reported in color mode: red, green and blue as numbers. Anything else is ignored. */
