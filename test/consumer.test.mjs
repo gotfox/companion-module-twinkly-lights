@@ -71,7 +71,7 @@ test('consumer movie list parses like PRO', () => {
 
 /** Fake consumer light: /xled/v1 only, records every POST. */
 function fakeConsumer() {
-	const state = { posts: [], token: '' }
+	const state = { posts: [], token: '', mode: MODE_PLAYLIST, color: null }
 	const server = http.createServer((req, res) => {
 		let body = ''
 		req.on('data', (c) => (body += c))
@@ -98,7 +98,8 @@ function fakeConsumer() {
 				state.posts.push([path, JSON.parse(body)])
 				return send(200, { code: 1000 })
 			}
-			if (path === 'led/mode') return send(200, MODE_PLAYLIST)
+			if (path === 'led/mode') return send(200, state.mode)
+			if (path === 'led/color' && state.color) return send(200, state.color)
 			if (path === 'playlist') return send(200, PLAYLIST)
 			if (path === 'led/effects') return send(200, { code: 1000, effects_number: 5, unique_ids: [] })
 			return send(404, { code: 1104 })
@@ -186,6 +187,58 @@ test('with a known family, detection only tries that API but still returns devic
 		assert.equal(family, 'consumer')
 		assert.equal(gestalt.productCode, 'TWQ064STW')
 		await assert.rejects(detectFamily(host, 1000, ['pro']), /Not a Twinkly controller/)
+	} finally {
+		server.close()
+	}
+})
+
+test('retail RGBW commands serialize W independently, including zero to clear it', async () => {
+	const { server, state, host } = await fakeConsumer()
+	try {
+		const c = new TwinklyRestClient(host, { family: 'consumer', ledProfile: 'RGBW' })
+		const color = { red: 128, green: 64, blue: 32, white: 16 }
+		await c.setColor(color)
+		await c.updateColor({ ...color, white: 200 })
+		await c.setColor({ red: 255, green: 0, blue: 0 })
+		assert.deepEqual(state.posts, [
+			['led/color', color],
+			['led/mode', { mode: 'color' }],
+			['led/color', { ...color, white: 200 }],
+			['led/color', { red: 255, green: 0, blue: 0, white: 0 }],
+			['led/mode', { mode: 'color' }],
+		])
+	} finally {
+		server.close()
+	}
+})
+
+test('retail RGB and unknown profiles never send the white field', async () => {
+	const { server, state, host } = await fakeConsumer()
+	try {
+		for (const ledProfile of ['RGB', 'AWW', '']) {
+			const c = new TwinklyRestClient(host, { family: 'consumer', ledProfile })
+			await c.updateColor({ red: 1, green: 2, blue: 3, white: 4 })
+		}
+		assert.deepEqual(state.posts, Array(3).fill(['led/color', { red: 1, green: 2, blue: 3 }]))
+	} finally {
+		server.close()
+	}
+})
+
+test('retail RGBW reads four real channels only in color mode, never guesses a missing W', async () => {
+	const { server, state, host } = await fakeConsumer()
+	try {
+		const c = new TwinklyRestClient(host, { family: 'consumer', ledProfile: 'RGBW' })
+		state.mode = { mode: 'color', code: 1000 }
+		const color = { red: 128, green: 64, blue: 32, white: 16 }
+		state.color = { ...color, code: 1000 }
+		assert.deepEqual((await c.getMode()).color, color)
+		state.color = { red: 1, green: 2, blue: 3, code: 1000 }
+		assert.equal((await c.getMode()).color, undefined)
+		state.color = null
+		assert.equal((await c.getMode()).color, undefined)
+		state.mode = MODE_PLAYLIST
+		assert.equal((await c.getMode()).color, undefined)
 	} finally {
 		server.close()
 	}

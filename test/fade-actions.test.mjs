@@ -608,3 +608,75 @@ test('other controllers still send a brightness of 0 as 0 and never switch off',
 		assert.equal(host.state.brightness, 0)
 	}
 })
+
+test('RGBW fade changes the white channel independently and reaches zero', async () => {
+	const from = { red: 10, green: 20, blue: 30, white: 255 }
+	const to = { ...from, white: 0 }
+	const host = fakeHost({ mode: 'color', color: from }, 'rest')
+	assert.equal(colorFades(host, TARGET, 1, to), true)
+	assert.equal(await setColor(host, TARGET, to, 1), true)
+	assert.ok(host.sentColor.length > 1)
+	assert.ok(host.sentColor.every((c) => c.red === 10 && c.green === 20 && c.blue === 30))
+	assert.deepEqual(host.sentColor.at(-1), to)
+	assert.equal(host.state.color.white, 0)
+	assert.equal(host.sentColorOptions[0].alreadySolid, false)
+	assert.ok(host.sentColorOptions.slice(1).every((o) => o.alreadySolid))
+})
+
+test('Companion RGBW action fields reach the controller; Kelvin W is opt-in, other profiles unchanged', async () => {
+	const { UpdateActions } = await import('../dist/actions.js')
+	const { UpdateFeedbacks } = await import('../dist/feedbacks.js')
+	const { kelvinToLightColor, rgbwFromRgb } = await import('../dist/color.js')
+	const host = fakeHost({}, 'rest')
+	host.deviceFamily = 'consumer'
+	host.device = { ledProfile: 'RGBW' }
+	host.setActionDefinitions = (defs) => {
+		host.actions = defs
+	}
+	host.setFeedbackDefinitions = (defs) => {
+		host.feedbacks = defs
+	}
+	UpdateActions(host)
+	UpdateFeedbacks(host)
+	const rgb = { red: 128, green: 64, blue: 32 }
+	await host.actions.color_set.callback({ options: { color: 0x804020, white: 16, fade: 0 } })
+	assert.deepEqual(host.sentColor.at(-1), { ...rgb, white: 16 })
+	assert.equal(host.feedbacks.color_is.callback({ options: { color: 0x804020, white: 16 } }), true)
+	assert.equal(host.feedbacks.color_is.callback({ options: { color: 0x804020 } }), false)
+	await host.actions.color_set.callback({ options: { color: 0x804020, fade: 0 } })
+	assert.deepEqual(host.sentColor.at(-1), { ...rgb, white: 0 }, 'old saved actions clear W')
+	const kelvin = kelvinToLightColor(4000, 'RGBW')
+	await host.actions.color_temperature.callback({ options: { kelvin: 4000, fade: 0 } })
+	assert.deepEqual(host.sentColor.at(-1), { ...kelvin, white: 0 })
+	await host.actions.color_temperature.callback({ options: { kelvin: 4000, useWhite: true, fade: 0 } })
+	assert.deepEqual(host.sentColor.at(-1), rgbwFromRgb(kelvin))
+	for (const [family, profile, kind] of [
+		['pro', 'RGBW', 'rest'],
+		['pro', 'RGBW', 'osc'],
+		['consumer', 'RGB', 'rest'],
+		['consumer', 'AWW', 'rest'],
+	]) {
+		host.deviceFamily = family
+		host.device.ledProfile = profile
+		host.controller.kind = kind
+		await host.actions.color_set.callback({ options: { color: 0x804020, white: 16, fade: 0 } })
+		assert.deepEqual(host.sentColor.at(-1), rgb)
+		await host.actions.color_temperature.callback({ options: { kelvin: 4000, useWhite: true, fade: 0 } })
+		assert.deepEqual(host.sentColor.at(-1), kelvinToLightColor(4000, profile))
+	}
+})
+
+test('a replacement RGBW fade carries on from the actual last white step', async () => {
+	const color = { red: 1, green: 2, blue: 3, white: 0 }
+	const host = fakeHost({ mode: 'color', color }, 'rest')
+	const slow = setColor(host, TARGET, { ...color, white: 255 }, 5)
+	await ticks()
+	const reached = host.sentColor.at(-1).white
+	assert.ok(reached > 0 && reached < 255)
+	const before = host.sentColor.length
+	assert.equal(await setColor(host, TARGET, { ...color, white: 0 }, 1), true)
+	assert.equal(await slow, false)
+	const resumed = host.sentColor.slice(before)
+	assert.ok(resumed[0].white > 0 && resumed[0].white < reached)
+	assert.deepEqual(resumed.at(-1), color)
+})

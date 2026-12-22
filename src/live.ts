@@ -47,8 +47,9 @@ export class LiveConnection {
 		readonly family: DeviceFamily,
 		private readonly h: LiveHost,
 		private readonly pollIntervalS: number,
+		ledProfile?: string,
 	) {
-		this.client = new TwinklyRestClient(host, { family })
+		this.client = new TwinklyRestClient(host, { family, ledProfile })
 		this.content = new ContentCache(this.client)
 	}
 

@@ -261,10 +261,11 @@ export class RestController implements Controller {
 	}
 
 	async color(_target: TargetOptions, c: RgbColor, options?: ColorOptions): Promise<boolean> {
+		const label = colorHex(c) + (this.client.supportsRgbw ? ` W${c.white ?? 0}` : '')
 		if (options?.alreadySolid) {
-			return this.run(`Color ${colorHex(c)} (update)`, async () => this.client.updateColor(c))
+			return this.run(`Color ${label} (update)`, async () => this.client.updateColor(c))
 		}
-		return this.run(`Color ${colorHex(c)}`, async () => this.client.setColor(c))
+		return this.run(`Color ${label}`, async () => this.client.setColor(c))
 	}
 
 	async builtinEffect(_target: TargetOptions, index: number): Promise<boolean> {

@@ -13,8 +13,14 @@ const MS_PER_SECOND = 1000
 const FULL_BRIGHTNESS = 100
 
 const clampPercent = (n: number): number => Math.min(FULL_BRIGHTNESS, Math.max(0, Math.round(n)))
-const toVector = (c: RgbColor): number[] => [c.red, c.green, c.blue]
-const fromVector = (v: readonly number[]): RgbColor => ({ red: v[0] ?? 0, green: v[1] ?? 0, blue: v[2] ?? 0 })
+const toVector = (c: RgbColor, rgbw = false): number[] =>
+	rgbw ? [c.red, c.green, c.blue, c.white ?? 0] : [c.red, c.green, c.blue]
+const fromVector = (v: readonly number[]): RgbColor => ({
+	red: v[0] ?? 0,
+	green: v[1] ?? 0,
+	blue: v[2] ?? 0,
+	...(v.length === 4 ? { white: v[3] ?? 0 } : {}),
+})
 
 /**
  * The fader channel for one setting on one controller. With OSC each action can pick its own target,
@@ -265,10 +271,11 @@ export async function setColor(
 	if (from !== null && fadeSeconds > 0 && !sameColor(from, color)) {
 		// The first step sets the color mode; the rest use the cheaper update, which keeps REST steps fast
 		let firstStep = true
+		const rgbw = from.white !== undefined || color.white !== undefined
 		const reached = await host.fader.run(
 			channel,
-			toVector(from),
-			toVector(color),
+			toVector(from, rgbw),
+			toVector(color, rgbw),
 			timing(host, fadeSeconds),
 			async (v) => {
 				const alreadySolid = !firstStep

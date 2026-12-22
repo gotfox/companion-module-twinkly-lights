@@ -3,7 +3,15 @@ import type ModuleInstance from './main.js'
 import { oscInt, oscString } from './osc.js'
 import { PRODUCT_CHOICES, TARGET_MODE_CHOICES } from './twinkly.js'
 import { runScan } from './scan.js'
-import { clampKelvin, DEFAULT_KELVIN, kelvinToLightColor, MAX_KELVIN, MIN_KELVIN, rgbFromNumber } from './color.js'
+import {
+	clampKelvin,
+	DEFAULT_KELVIN,
+	kelvinToLightColor,
+	MAX_KELVIN,
+	MIN_KELVIN,
+	rgbFromNumber,
+	rgbwFromRgb,
+} from './color.js'
 import { MAX_FADE_SECONDS } from './fade.js'
 import {
 	adjustBrightness,
@@ -28,8 +36,8 @@ export type ActionsSchema = {
 	brightness_set: { options: TargetOptions & { value: number; fade: number } }
 	brightness_adjust: { options: TargetOptions & { delta: number; fade: number } }
 	brightness_filter: { options: TargetOptions & { enabled: boolean } }
-	color_set: { options: TargetOptions & { color: number; fade: number } }
-	color_temperature: { options: TargetOptions & { kelvin: number; fade: number } }
+	color_set: { options: TargetOptions & { color: number; white: number; fade: number } }
+	color_temperature: { options: TargetOptions & { kelvin: number; useWhite: boolean; fade: number } }
 	raw_osc: { options: TargetOptions & { path: string; types: string; values: string } }
 	scan: { options: Record<string, never> }
 }
@@ -89,6 +97,10 @@ async function settle(self: ModuleInstance, fades: boolean, change: Promise<bool
 	}
 	await change
 }
+
+/** Only known retail RGBW REST lights have a verified fourth-channel API. */
+const retailRgbw = (self: ModuleInstance): boolean =>
+	self.controller.kind === 'rest' && self.deviceFamily === 'consumer' && self.device?.ledProfile === 'RGBW'
 
 export function UpdateActions(self: ModuleInstance): void {
 	const movies = self.content?.movies ?? []
@@ -292,10 +304,20 @@ export function UpdateActions(self: ModuleInstance): void {
 			options: [
 				...targetFields,
 				{ id: 'color', type: 'colorpicker', label: 'Color', default: 0xff0000, returnType: 'number' },
+				{
+					id: 'white',
+					type: 'number',
+					label: 'White LED (retail RGBW REST only)',
+					default: 0,
+					min: 0,
+					max: 255,
+					clampValues: true,
+				},
 				fadeField,
 			],
 			callback: async ({ options }) => {
-				const color = rgbFromNumber(Number(options.color))
+				const rgb = rgbFromNumber(Number(options.color))
+				const color = retailRgbw(self) ? { ...rgb, white: clamp(Number(options.white) || 0, 0, 255) } : rgb
 				const fades = colorFades(self, options, options.fade, color)
 				await settle(self, fades, setColor(self, options, color, options.fade))
 			},
@@ -303,7 +325,7 @@ export function UpdateActions(self: ModuleInstance): void {
 
 		color_temperature: {
 			name: 'Set white color temperature (Kelvin)',
-			description: `Show white of a given temperature, ${MIN_KELVIN} K (warm candlelight) to ${MAX_KELVIN} K (cool daylight). The color is worked out from the temperature and sent as RGB, then tuned for Twinkly pixels, so it is an approximation to adjust by eye. On RGBW strings the white LEDs are not used. On AWW strings it crossfades from amber (2000 K) through warm white (2700 K) to cool white (6500 K) at full brightness. Optionally fade from the color already showing.`,
+			description: `Show white of a given temperature, ${MIN_KELVIN} K (warm candlelight) to ${MAX_KELVIN} K (cool daylight). The color is worked out from the temperature and sent as RGB, then tuned for Twinkly pixels, so it is an approximation to adjust by eye. On retail RGBW REST, optionally use the dedicated white LED (experimental, not calibrated). Pro and OSC still use RGB only. On AWW strings it crossfades from amber (2000 K) through warm white (2700 K) to cool white (6500 K) at full brightness. Optionally fade from the color already showing.`,
 			options: [
 				...targetFields,
 				{
@@ -316,10 +338,17 @@ export function UpdateActions(self: ModuleInstance): void {
 					step: 100,
 					clampValues: true,
 				},
+				{
+					id: 'useWhite',
+					type: 'checkbox',
+					label: 'Use dedicated white LED (experimental, retail RGBW REST only)',
+					default: false,
+				},
 				fadeField,
 			],
 			callback: async ({ options }) => {
-				const color = kelvinToLightColor(clampKelvin(Number(options.kelvin)), self.device?.ledProfile ?? '')
+				const rgb = kelvinToLightColor(clampKelvin(Number(options.kelvin)), self.device?.ledProfile ?? '')
+				const color = retailRgbw(self) ? (options.useWhite === true ? rgbwFromRgb(rgb) : { ...rgb, white: 0 }) : rgb
 				const fades = colorFades(self, options, options.fade, color)
 				await settle(self, fades, setColor(self, options, color, options.fade))
 			},

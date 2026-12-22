@@ -199,7 +199,13 @@ export default class ModuleInstance extends InstanceBase<ModuleSchema> {
 		this.updatePresets()
 		UpdateVariableValues(this)
 
-		const live = new LiveConnection(this.config.host, family, this.liveHost(generation), this.config.pollInterval)
+		const live = new LiveConnection(
+			this.config.host,
+			family,
+			this.liveHost(generation),
+			this.config.pollInterval,
+			found.gestalt.ledProfile,
+		)
 		this.live = live
 		if (this.config.method === 'osc' && family === 'consumer') {
 			this.notReadyReason = 'Twinkly lights have no OSC (only Twinkly Pro does); set Control method to REST'

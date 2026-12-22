@@ -7,6 +7,7 @@ import {
 	parseEffectsCount,
 	parseGestalt,
 	parseMode,
+	parseRgbwColor,
 	parseMovies,
 	parsePlaylists,
 	RestResponseError,
@@ -60,6 +61,8 @@ export interface RestClientOptions {
 	/** Which API the device speaks; default 'pro'. Use detectFamily() when unknown. */
 	family?: DeviceFamily
 	timeoutMs?: number
+	/** LED profile reported by gestalt. Only RGBW retail lights enable four-channel REST. */
+	ledProfile?: string
 }
 
 /**
@@ -102,6 +105,7 @@ export class TwinklyRestClient {
 	private loginInFlight: Promise<Session> | null = null
 	private readonly timeoutMs: number
 	readonly family: DeviceFamily
+	readonly supportsRgbw: boolean
 
 	/** @param host controller IP, optionally with `:port` */
 	constructor(
@@ -110,6 +114,7 @@ export class TwinklyRestClient {
 	) {
 		this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
 		this.family = options.family ?? 'pro'
+		this.supportsRgbw = this.family === 'consumer' && options.ledProfile === 'RGBW'
 	}
 
 	private get modePath(): string {
@@ -127,7 +132,18 @@ export class TwinklyRestClient {
 	}
 
 	async getMode(): Promise<ModeInfo> {
-		return parseMode(await this.authed('GET', this.modePath))
+		const mode = parseMode(await this.authed('GET', this.modePath))
+		if (this.supportsRgbw && mode.mode === 'color') {
+			// Retail mode replies may omit the solid color or white channel; GET led/color reports it.
+			// If it is unavailable or omits W, keep color unknown rather than guessing.
+			try {
+				const color = parseRgbwColor(await this.authed('GET', 'led/color'))
+				return { ...mode, color }
+			} catch {
+				return { ...mode, color: undefined }
+			}
+		}
+		return mode
 	}
 
 	private async post(path: string, body: unknown): Promise<void> {
@@ -183,6 +199,11 @@ export class TwinklyRestClient {
 		await this.post('led/out/brightness', command)
 	}
 
+	private colorBody(color: RgbColor): Record<string, number> {
+		const rgb = rgbBody(color)
+		return this.supportsRgbw ? { ...rgb, white: color.white ?? 0 } : rgb
+	}
+
 	/** Show a solid color. Verified on Twinkly Pro (firmware 4.1.0) and on Twinkly Squares (firmware 2.11.0). */
 	async setColor(color: RgbColor): Promise<void> {
 		if (this.family === 'pro') {
@@ -190,7 +211,7 @@ export class TwinklyRestClient {
 			return
 		}
 		// Consumer lights (verified on Twinkly Squares, firmware 2.11.0): store the color, then show it
-		await this.post('led/color', rgbBody(color))
+		await this.post('led/color', this.colorBody(color))
 		await this.post('led/mode', { mode: 'color' })
 	}
 
@@ -200,7 +221,7 @@ export class TwinklyRestClient {
 	 * switch the mode, so use `setColor` first.
 	 */
 	async updateColor(color: RgbColor): Promise<void> {
-		await this.post('led/color', rgbBody(color))
+		await this.post('led/color', this.colorBody(color))
 	}
 
 	/** Request with a valid token, logging in again once if the controller rejects it. */

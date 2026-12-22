@@ -87,3 +87,16 @@ test('color presets have unique ids and valid channel values', () => {
 		}
 	}
 })
+
+test('RGBW white extraction preserves the common component and leaves saturated RGB alone', async () => {
+	const { rgbwFromRgb, kelvinToLightColor } = await import('../dist/color.js')
+	assert.deepEqual(rgbwFromRgb({ red: 255, green: 255, blue: 255 }), { red: 0, green: 0, blue: 0, white: 255 })
+	assert.deepEqual(rgbwFromRgb({ red: 255, green: 0, blue: 10 }), { red: 255, green: 0, blue: 10, white: 0 })
+	for (const kelvin of [2000, 2700, 4000, 6500]) {
+		const rgb = kelvinToLightColor(kelvin, 'RGBW')
+		const c = rgbwFromRgb(rgb)
+		assert.deepEqual([c.red + c.white, c.green + c.white, c.blue + c.white], [rgb.red, rgb.green, rgb.blue])
+	}
+	assert.equal(sameColor({ red: 0, green: 0, blue: 0, white: 1 }, { red: 0, green: 0, blue: 0 }), false)
+	assert.equal(sameColor({ red: 0, green: 0, blue: 0, white: 0 }, { red: 0, green: 0, blue: 0 }), true)
+})
