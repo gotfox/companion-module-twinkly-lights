@@ -10,6 +10,7 @@ export type VariablesSchema = {
 	brightness: string
 	brightness_filter: string
 	color: string
+	white: string
 	target: string
 	device_name: string
 	device_type: string
@@ -26,6 +27,7 @@ export function UpdateVariableDefinitions(self: ModuleInstance): void {
 		brightness: { name: 'Brightness (%)' },
 		brightness_filter: { name: 'Brightness filter (enabled / disabled)' },
 		color: { name: 'Solid color as RRGGBB hex (empty unless in color mode)' },
+		white: { name: 'Dedicated white LED (0–255, empty when unknown or not RGBW)' },
 		target: { name: 'Default OSC target (device ID or wildcard)' },
 		device_name: { name: 'Device name, as set in the Twinkly app (needs a controller IP)' },
 		device_type: { name: 'Device type: Twinkly Pro or Twinkly, plus model code' },
@@ -50,6 +52,7 @@ export function UpdateVariableValues(self: ModuleInstance): void {
 		brightness: s.brightness === null ? '' : String(s.brightness),
 		brightness_filter: s.brightnessFilter,
 		color: colorVariable(s),
+		white: s.mode === 'color' && s.color?.white !== undefined ? String(s.color.white) : '',
 		target: self.defaultDeviceId() ?? 'invalid',
 		device_name: self.device?.deviceName ?? '',
 		device_type: deviceTypeLabel(self.deviceFamily, self.device?.productCode ?? ''),

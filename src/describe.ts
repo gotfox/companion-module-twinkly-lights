@@ -54,7 +54,7 @@ export function ledProfileNote(g: Gestalt): string {
 		return 'This controller has AWW LEDs: color values drive amber (red), warm white (green) and cool white (blue), not RGB'
 	}
 	if (g.ledProfile === 'RGBW') {
-		return 'This controller has RGBW LEDs: color is sent as RGB only, so the white LEDs are not controlled yet'
+		return 'This controller has RGBW LEDs: retail REST supports a separate white channel (experimental); Pro and OSC send RGB only'
 	}
 	return ''
 }

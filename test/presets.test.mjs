@@ -24,6 +24,8 @@ test('a color button is drawn in the preset display color, while the lights get 
 		assert.equal(preset.style.color, contrastText(p.display), `${p.id} button text`)
 		assert.equal(preset.steps[0].down[0].options.color, lights, `${p.id} action`)
 		assert.equal(preset.feedbacks[0].options.color, lights, `${p.id} feedback`)
+		assert.equal(preset.steps[0].down[0].options.white, 0)
+		assert.equal(preset.feedbacks[0].options.white, 0)
 	}
 })
 

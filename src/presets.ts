@@ -181,11 +181,13 @@ export function UpdatePresets(self: ModuleInstance): void {
 				type: 'simple',
 				name: `${namePrefix}${p.label}`,
 				style: { text: p.label, size: 'auto', color: contrastText(p.display), bgcolor: colorToNumber(p.display) },
-				steps: [{ down: [{ actionId: 'color_set', options: { ...defaultTarget, color: rgb, fade: 0 } }], up: [] }],
+				steps: [
+					{ down: [{ actionId: 'color_set', options: { ...defaultTarget, color: rgb, white: 0, fade: 0 } }], up: [] },
+				],
 				feedbacks: [
 					{
 						feedbackId: 'color_is',
-						options: { color: rgb },
+						options: { color: rgb, white: 0 },
 						style: { text: `●\\n${p.label}` },
 					},
 				],

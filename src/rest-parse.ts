@@ -152,6 +152,14 @@ function parseColorConfig(value: unknown): RgbColor | undefined {
 	return { red: clampByte(red), green: clampByte(green), blue: clampByte(blue) }
 }
 
+/** Retail RGBW led/color reply: all four channels must be known for a reliable fade. */
+export function parseRgbwColor(body: unknown): RgbColor | undefined {
+	const b = checkResult(body, 'led/color')
+	const rgb = parseColorConfig(b)
+	const white = numOrNull(b.white)
+	return rgb && white !== null ? { ...rgb, white: clampByte(white) } : undefined
+}
+
 export function parseMode(body: unknown): ModeInfo {
 	const b = checkResult(body, 'application/mode')
 	if (typeof b.mode !== 'string') throw new RestResponseError('application/mode: missing "mode"')

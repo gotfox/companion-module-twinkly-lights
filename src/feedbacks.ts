@@ -1,4 +1,4 @@
-import { rgbFromNumber, sameColor } from './color.js'
+import { clampByte, rgbFromNumber, sameColor } from './color.js'
 import type ModuleInstance from './main.js'
 import type { PlaylistInfo } from './rest-parse.js'
 import type { AssumedState } from './state.js'
@@ -22,7 +22,7 @@ export type FeedbacksSchema = {
 	}
 	color_is: {
 		type: 'boolean'
-		options: { color: number }
+		options: { color: number; white: number }
 	}
 }
 
@@ -106,9 +106,26 @@ export function UpdateFeedbacks(self: ModuleInstance): void {
 				'True if the lights are showing this solid color (read from the controller when state reading is on; otherwise the last color Companion sent).',
 			type: 'boolean',
 			defaultStyle: { bgcolor: 0x006600, color: 0xffffff },
-			options: [{ id: 'color', type: 'colorpicker', label: 'Color', default: 0xff0000, returnType: 'number' }],
-			callback: (feedback) =>
-				self.state.mode === 'color' && sameColor(self.state.color, rgbFromNumber(Number(feedback.options.color))),
+			options: [
+				{ id: 'color', type: 'colorpicker', label: 'Color', default: 0xff0000, returnType: 'number' },
+				{
+					id: 'white',
+					type: 'number',
+					label: 'White LED (retail RGBW REST only)',
+					default: 0,
+					min: 0,
+					max: 255,
+					clampValues: true,
+				},
+			],
+			callback: (feedback) => {
+				const rgb = rgbFromNumber(Number(feedback.options.color))
+				const wanted =
+					self.deviceFamily === 'consumer' && self.device?.ledProfile === 'RGBW'
+						? { ...rgb, white: clampByte(Number(feedback.options.white) || 0) }
+						: rgb
+				return self.state.mode === 'color' && sameColor(self.state.color, wanted)
+			},
 		},
 	})
 }

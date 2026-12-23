@@ -509,3 +509,16 @@ test('content refresh counts a controller with empty lists as reachable, and one
 	await assert.rejects(failed.refresh())
 	assert.equal(failed.reachable, false, 'the built-in count alone must not count as a reply')
 })
+
+test('Pro REST does not send W even on a reported RGBW profile', async () => {
+	const { server, state, host } = await fakeController()
+	try {
+		const client = new TwinklyRestClient(host, { ledProfile: 'RGBW', family: 'pro' })
+		await client.setColor({ red: 1, green: 2, blue: 3, white: 4 })
+		await client.updateColor({ red: 1, green: 2, blue: 3, white: 4 })
+		assert.deepEqual(state.posts, [{ mode: 'color', color_config: { red: 1, green: 2, blue: 3 } }])
+		assert.deepEqual(state.colorPosts, [{ red: 1, green: 2, blue: 3 }])
+	} finally {
+		server.close()
+	}
+})

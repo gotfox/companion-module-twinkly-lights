@@ -357,3 +357,29 @@ As of 2026-11-28, after the hardware tests above.
 - **Built-in effects aren't read back.** When a Twinkly light is in `effect` mode, the module doesn't read which built-in effect is playing (`led/effects/current` isn't polled).
 - **The Effect matches feedback accepts a handle, UUID or name.** An effect named like a number (e.g. "3") can collide with handle 3.
 - **Art-Net isn't implemented.** The controllers report `artnet_en`, and Art-Net channel 1 is brightness. It could be a third control method, but needs a fixed controller IP and Art-Net enabled in the app.
+
+### Retail RGBW white-channel patch (pending hardware verification)
+
+A [published retail RGBW Icicle test](https://github.com/home-assistant/core/issues/83570)
+on firmware 2.8.15 confirmed a POST to `/xled/v1/led/color` with
+`{"red":128,"green":64,"blue":32,"white":16}` and matching readback. The
+patch uses that fourth channel only when a consumer REST connection reports
+`RGBW` in gestalt. Pro, OSC, RGB, AWW and unknown profiles still send three
+channels. A missing or invalid four-channel readback means the color is
+unknown; a fade then falls back to an instant change rather than guessing W.
+
+Still to verify on an actual retail RGBW light:
+
+- Record model, firmware and prior mode/color/brightness. In Companion select
+  REST, confirm the profile is RGBW, and use a low comfortable brightness.
+- Set RGB to black and vary White LED (0, 64, 128, 255); verify the independent
+  white emitter, matching readback (allow for rounding), and the white variable.
+- Set a saturated RGB color with white at zero; verify no residual white.
+  Confirm that an existing RGB preset clears a previously nonzero W.
+- Fade between mixed colors, including a white-only fade, with state reading
+  off and on. Verify the last step and feedback, and interrupt one fade with
+  another to check that it carries on from the last step.
+- Try Kelvin at 2000, 2700, 4000 and 6500 K with Use dedicated white LED
+  enabled and disabled. Compare by eye; the optional shared-RGB-to-W split is
+  only an approximation, not a calibrated CCT or brightness mapping.
+- Restore the original settings; leave issue #6 open until verified.
