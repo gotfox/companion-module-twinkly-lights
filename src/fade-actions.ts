@@ -253,6 +253,24 @@ export async function setBrightness(
 	return sent && stillCurrent ? finish() : false
 }
 
+/**
+ * Switch the brightness filter on or off. A fade running on the setting is stopped, and the level it had
+ * reached is the one the light holds, so it is kept: switching the filter on sends that level, and the
+ * assumed brightness follows it (with no state read it is all the next fade has to start from).
+ */
+export async function setBrightnessFilter(host: FadeHost, target: TargetOptions, enabled: boolean): Promise<boolean> {
+	const reached = host.fader.current(channelFor(BRIGHTNESS_PREFIX, host, target))?.[0]
+	cancelBrightnessFades(host, target)
+	const mode = enabled ? 'enabled' : 'disabled'
+	// A disabled filter takes no level, so the value is only used when enabling
+	const value = enabled ? (reached ?? host.state.brightness ?? FULL_BRIGHTNESS) : FULL_BRIGHTNESS
+	const sent = await host.controller.brightness(target, { mode, type: 'A', value })
+	if (sent && stateApplies(host, target)) {
+		host.setState({ brightnessFilter: mode, ...(reached === undefined ? {} : { brightness: reached }) })
+	}
+	return sent
+}
+
 /** Change brightness by `delta`. With a fade this becomes an absolute fade to the new level. */
 export async function adjustBrightness(
 	host: FadeHost,

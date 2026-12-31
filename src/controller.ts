@@ -13,6 +13,9 @@ export interface ColorOptions {
 	alreadySolid?: boolean
 }
 
+/** Can commands to this controller go anywhere? False for the stand-in that refuses all of them. */
+export const canControl = (controller: Controller): boolean => !(controller instanceof UnavailableController)
+
 /** The commands every control method supports. Each returns true if the command was sent. */
 export interface Controller {
 	readonly kind: 'osc' | 'rest'
@@ -201,10 +204,11 @@ export class RestController implements Controller {
 		}
 	}
 
-	private async run(what: string, command: () => Promise<void>): Promise<boolean> {
+	/** Run a command in its turn. A command that returns `false` found nothing to send (and has said why). */
+	private async run(what: string, command: () => Promise<void | false>): Promise<boolean> {
 		try {
 			this.log('debug', `REST -> ${this.client.host}: ${what}`)
-			await this.inTurn(command)
+			if ((await this.inTurn(command)) === false) return false
 			this.onSent()
 			return true
 		} catch (e) {
@@ -223,35 +227,40 @@ export class RestController implements Controller {
 			const label = 'uuid' in effect ? effect.uuid : `handle ${effect.handle}`
 			return this.run(`Play effect ${label}`, async () => this.client.playMovie(effect))
 		}
-		let uuid: string | undefined
-		try {
-			uuid = (await this.content.find((c) => c.movies.find((m) => m.handle === effect.handle)))?.uuid
-		} catch (e) {
-			this.log('error', `Play effect: could not read the effect list: ${String(e)}`)
-			return false
-		}
-		if (!uuid) {
-			this.log('warn', `Play effect: no effect with handle ${effect.handle} on the controller`)
-			return false
-		}
-		const id = uuid
-		return this.run(`Play effect ${id}`, async () => this.client.playMovie({ uuid: id }))
+		// Look the effect up in its turn: a refresh of the list can take a while, and a command sent meanwhile
+		// (such as Lights off) must not overtake this one
+		return this.run(`Play effect handle ${effect.handle}`, async () => {
+			let uuid: string | undefined
+			try {
+				uuid = (await this.content.find((c) => c.movies.find((m) => m.handle === effect.handle)))?.uuid
+			} catch (e) {
+				this.log('error', `Play effect: could not read the effect list: ${String(e)}`)
+				return false
+			}
+			if (!uuid) {
+				this.log('warn', `Play effect: no effect with handle ${effect.handle} on the controller`)
+				return false
+			}
+			return this.client.playMovie({ uuid })
+		})
 	}
 
 	async playlist(_target: TargetOptions, index: number): Promise<boolean> {
-		let playlist: PlaylistInfo | undefined
-		try {
-			playlist = await this.content.find((c) => c.playlists.find((p) => p.index === index))
-		} catch (e) {
-			this.log('error', `Start playlist: could not read the playlist list: ${String(e)}`)
-			return false
-		}
-		if (!playlist) {
-			this.log('warn', `Start playlist: no playlist at index ${index} on the controller`)
-			return false
-		}
-		const p = playlist
-		return this.run(`Start playlist ${index} (${p.name || p.uuid})`, async () => this.client.startPlaylist(p))
+		// Looked up in its turn, like the effect handle above
+		return this.run(`Start playlist ${index}`, async () => {
+			let playlist: PlaylistInfo | undefined
+			try {
+				playlist = await this.content.find((c) => c.playlists.find((p) => p.index === index))
+			} catch (e) {
+				this.log('error', `Start playlist: could not read the playlist list: ${String(e)}`)
+				return false
+			}
+			if (!playlist) {
+				this.log('warn', `Start playlist: no playlist at index ${index} on the controller`)
+				return false
+			}
+			return this.client.startPlaylist(playlist)
+		})
 	}
 
 	async brightness(_target: TargetOptions, command: BrightnessCommand): Promise<boolean> {

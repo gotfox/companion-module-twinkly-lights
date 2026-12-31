@@ -17,12 +17,12 @@ import {
 	adjustBrightness,
 	adjustFades,
 	brightnessFades,
-	cancelBrightnessFades,
 	cancelColorFades,
 	cancelFadesForOff,
 	colorFades,
 	isModePath,
 	setBrightness,
+	setBrightnessFilter,
 	setColor,
 	stateApplies,
 } from './fade-actions.js'
@@ -289,12 +289,7 @@ export function UpdateActions(self: ModuleInstance): void {
 				'Enable or disable the brightness filter. Disabling keeps the stored level and sends only "disabled".',
 			options: [...targetFields, { id: 'enabled', type: 'checkbox', label: 'Enabled', default: true }],
 			callback: async ({ options }) => {
-				cancelBrightnessFades(self, options)
-				const mode = options.enabled ? 'enabled' : 'disabled'
-				const value = options.enabled ? (self.state.brightness ?? 100) : 100
-				if ((await self.controller.brightness(options, { mode, type: 'A', value })) && stateApplies(self, options)) {
-					self.setState({ brightnessFilter: mode })
-				}
+				await setBrightnessFilter(self, options, options.enabled)
 			},
 		},
 

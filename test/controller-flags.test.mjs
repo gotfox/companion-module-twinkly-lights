@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { OscController, RestController, ContentCache } from '../dist/controller.js'
+import { OscController, RestController, ContentCache, UnavailableController, canControl } from '../dist/controller.js'
 import { TwinklyRestClient } from '../dist/rest.js'
 
 const restController = (family) => {
@@ -18,4 +18,20 @@ test('only retail Twinkly lights over REST treat a brightness of 0 as off', () =
 	assert.equal(restController('pro').zeroBrightnessIsOff, false)
 	const osc = new OscController({ resolveDeviceId: () => 'TwPRO1', sendCommand: () => true }, () => {})
 	assert.equal(osc.zeroBrightnessIsOff, false)
+})
+
+test('only a controller that refuses every command is reported as not able to control', () => {
+	const osc = new OscController({ resolveDeviceId: () => 'TwPRO1', sendCommand: () => true }, () => {})
+	assert.equal(canControl(osc), true)
+	assert.equal(canControl(restController('pro')), true)
+	assert.equal(canControl(restController('consumer')), true)
+	assert.equal(
+		canControl(
+			new UnavailableController(
+				() => 'not ready',
+				() => {},
+			),
+		),
+		false,
+	)
 })

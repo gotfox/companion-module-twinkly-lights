@@ -9,6 +9,7 @@ import {
 	cancelBrightnessFades,
 	cancelColorFades,
 	cancelFadesForOff,
+	setBrightnessFilter,
 	colorFades,
 	isModePath,
 	setBrightness,
@@ -820,4 +821,39 @@ test('a relative brightness change keeps the mode when the light was on, or when
 	const pro = fakeHost({ brightness: 20, brightnessFilter: 'enabled', mode: 'off' }, 'osc', false)
 	await adjustBrightness(pro, TARGET, 10, 0)
 	assert.equal(pro.state.mode, 'off')
+})
+
+test('the brightness filter keeps the level a running fade had reached', async () => {
+	const host = retailHost({ brightness: 100 })
+	const fade = setBrightness(host, TARGET, 0, 5)
+	await letFadeRun()
+	const reached = host.sentBrightness.at(-1).value
+	assert.ok(reached < 100 && reached > 1, `the fade got part of the way (${reached})`)
+	assert.equal(await setBrightnessFilter(host, TARGET, false), true)
+	assert.equal(await fade, false)
+	assert.deepEqual(host.sentBrightness.at(-1), { mode: 'disabled', type: 'A', value: 100 })
+	assert.equal(host.state.brightness, reached)
+	assert.equal(host.state.brightnessFilter, 'disabled')
+	// With no state read, switching the filter back on restores the level the light held, not the one before the fade
+	assert.equal(await setBrightnessFilter(host, TARGET, true), true)
+	assert.deepEqual(host.sentBrightness.at(-1), { mode: 'enabled', type: 'A', value: reached })
+	assert.equal(host.state.brightnessFilter, 'enabled')
+})
+
+test('the brightness filter without a fade uses the assumed brightness, or 100 when it is not known', async () => {
+	const known = fakeHost({ brightness: 40, brightnessFilter: 'disabled' }, 'rest', false)
+	assert.equal(await setBrightnessFilter(known, TARGET, true), true)
+	assert.deepEqual(known.sentBrightness, [{ mode: 'enabled', type: 'A', value: 40 }])
+	assert.equal(known.state.brightness, 40)
+	const unknown = fakeHost({}, 'rest', false)
+	assert.equal(await setBrightnessFilter(unknown, TARGET, true), true)
+	assert.deepEqual(unknown.sentBrightness, [{ mode: 'enabled', type: 'A', value: 100 }])
+	assert.equal(unknown.state.brightness, null, 'a level that was never known is not made up')
+})
+
+test('the brightness filter changes nothing in the state when the command is not sent', async () => {
+	const host = fakeHost({ brightness: 40, brightnessFilter: 'enabled' }, 'rest', false)
+	host.controller.brightness = async () => false
+	assert.equal(await setBrightnessFilter(host, TARGET, false), false)
+	assert.equal(host.state.brightnessFilter, 'enabled')
 })

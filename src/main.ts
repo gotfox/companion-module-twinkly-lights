@@ -11,6 +11,7 @@ import { buildAddress, DEFAULT_OSC_PORT, deviceId, type TargetConfig } from './t
 import { initialState, type AssumedState } from './state.js'
 import { Fader } from './fade.js'
 import {
+	canControl,
 	OscController,
 	RestController,
 	UnavailableController,
@@ -246,7 +247,8 @@ export default class ModuleInstance extends InstanceBase<ModuleSchema> {
 				if (!current()) return
 				this.state = state
 				this.refreshState()
-				this.setStatus(InstanceStatus.Ok)
+				// A light that can be read but not controlled (OSC set for a retail light) stays flagged
+				if (canControl(this.controller)) this.setStatus(InstanceStatus.Ok)
 			},
 			onReadError: (message) => {
 				if (!current()) return
