@@ -782,3 +782,42 @@ test('retail lights: an instant change to 0 that nothing interrupts still ends w
 	// The claim is released, so the next fade starts from the level it left
 	assert.equal(host.fader.current('brightness:device'), undefined)
 })
+
+test('Lights off on a retail light keeps the level its fade had reached, so the next fade starts from there', async () => {
+	const host = retailHost({ brightness: 100 })
+	const fade = setBrightness(host, TARGET, 0, 5)
+	await letFadeRun()
+	cancelFadesForOff(host, TARGET)
+	assert.equal(await fade, false)
+	const reached = host.sentBrightness.at(-1).value
+	assert.ok(reached < 100 && reached > 1, `the fade got part of the way (${reached})`)
+	assert.equal(host.state.brightness, reached)
+	// With polling off the state is all the next fade has to start from
+	host.sentBrightness.length = 0
+	assert.equal(await setBrightness(host, TARGET, 100, 2), true)
+	assert.ok(host.sentBrightness.length > 2, 'it faded up instead of jumping')
+	assert.ok(host.sentBrightness[0].value < 100)
+})
+
+test('Lights off with no brightness fade running leaves the assumed brightness alone', () => {
+	const host = retailHost({ brightness: 42 })
+	cancelFadesForOff(host, TARGET)
+	assert.equal(host.state.brightness, 42)
+})
+
+test('retail lights: a relative brightness change that switches an off light on makes its mode unknown', async () => {
+	const host = retailHost({ brightness: 20, mode: 'off' })
+	assert.equal(await adjustBrightness(host, TARGET, 10, 0), true)
+	assert.deepEqual(host.sentBrightness, [{ mode: 'enabled', type: 'R', value: 10 }])
+	assert.equal(host.state.brightness, 30)
+	assert.equal(host.state.mode, 'unknown')
+})
+
+test('a relative brightness change keeps the mode when the light was on, or when brightness does not wake it', async () => {
+	const playing = retailHost({ brightness: 20, mode: 'movie' })
+	await adjustBrightness(playing, TARGET, 10, 0)
+	assert.equal(playing.state.mode, 'movie')
+	const pro = fakeHost({ brightness: 20, brightnessFilter: 'enabled', mode: 'off' }, 'osc', false)
+	await adjustBrightness(pro, TARGET, 10, 0)
+	assert.equal(pro.state.mode, 'off')
+})

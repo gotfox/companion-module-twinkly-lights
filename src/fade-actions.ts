@@ -26,8 +26,11 @@ const fromVector = (v: readonly number[]): RgbColor => ({
  * The fader channel for one setting on one controller. With OSC each action can pick its own target,
  * so a fade for one controller must not cancel another's; REST always talks to a single device.
  */
-const channelFor = (prefix: string, host: FadeHost, target: TargetOptions): string =>
-	prefix + (host.controller.kind === 'osc' ? (host.resolveDeviceId(target) ?? 'invalid') : 'device')
+const channelFor = (
+	prefix: string,
+	host: Pick<FadeHost, 'controller' | 'resolveDeviceId'>,
+	target: TargetOptions,
+): string => prefix + (host.controller.kind === 'osc' ? (host.resolveDeviceId(target) ?? 'invalid') : 'device')
 
 /**
  * Does the module-wide state describe the controller this action is aimed at? It describes the
@@ -110,11 +113,15 @@ export const cancelColorFades = (
  * lights, where a brightness step switches a light that is off back on (Pro ignores brightness while off).
  */
 export const cancelFadesForOff = (
-	host: Pick<FadeHost, 'fader' | 'controller' | 'resolveDeviceId'>,
+	host: Pick<FadeHost, 'fader' | 'controller' | 'resolveDeviceId' | 'state' | 'setState'>,
 	target: TargetOptions,
 ): void => {
 	cancelColorFades(host, target)
-	if (host.controller.zeroBrightnessIsOff) cancelBrightnessFades(host, target)
+	if (!host.controller.zeroBrightnessIsOff) return
+	// Keep the level the fade had reached: with no state read, the next fade starts from the assumed brightness
+	const reached = host.fader.cancel(channelFor(BRIGHTNESS_PREFIX, host, target))?.[0]
+	cancelBrightnessFades(host, target)
+	if (reached !== undefined && stateApplies(host, target)) host.setState({ brightness: reached })
 }
 
 const timing = (host: FadeHost, fadeSeconds: number) => ({
@@ -144,6 +151,13 @@ const colorNow = (host: FadeHost, target: TargetOptions): RgbColor | null => {
 
 /** What a light that treats brightness 0 as off is taken down to instead: the lowest real level, then off. */
 const DARKEST_HELD_BRIGHTNESS = 1
+
+/**
+ * The mode patch for a brightness command that reaches a light. On retail lights a brightness step switches
+ * a light that is off back on, but not to a known effect, so its mode becomes unknown until the next read.
+ */
+const wakePatch = (host: FadeHost): { mode: 'unknown' } | Record<string, never> =>
+	host.state.mode === 'off' && host.controller.zeroBrightnessIsOff ? { mode: 'unknown' } : {}
 
 /** What the light is left showing once it has gone dark: off, with no effect or playlist to report. */
 const DARK_STATE = { mode: 'off', effect: '', effectName: '', playlistName: '', playlistUuid: '' } as const
@@ -205,12 +219,10 @@ export async function setBrightness(
 		host.controller.brightness(target, { mode: 'enabled', type: 'A', value: level })
 	const record = (): void => {
 		if (!stateApplies(host, target)) return
-		// A brightness step switches a retail light on again, but not to which effect: report that as unknown
-		const wakes = host.state.mode === 'off' && host.controller.zeroBrightnessIsOff
 		host.setState({
 			brightness: aim.level,
 			brightnessFilter: 'enabled',
-			...(aim.thenOff ? DARK_STATE : wakes ? { mode: 'unknown' as const } : {}),
+			...(aim.thenOff ? DARK_STATE : wakePatch(host)),
 		})
 	}
 	/** Switch off when the aim was to go dark, then record. */
@@ -261,7 +273,11 @@ export async function adjustBrightness(
 	const sent = await host.controller.brightness(target, { mode: 'enabled', type: 'R', value: delta })
 	if (sent && stateApplies(host, target)) {
 		const base = interrupted?.[0] ?? host.state.brightness
-		host.setState({ brightness: base === null ? null : clampPercent(base + delta), brightnessFilter: 'enabled' })
+		host.setState({
+			brightness: base === null ? null : clampPercent(base + delta),
+			brightnessFilter: 'enabled',
+			...wakePatch(host),
+		})
 	}
 	return sent
 }
