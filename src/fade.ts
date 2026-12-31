@@ -106,6 +106,9 @@ export class Fader {
 				last = value
 				if (isCurrent()) this.runs.set(channel, { id, last: value })
 				if (!(await apply(value))) return finish(false)
+				// Cancelled or replaced while this step was on its way: it did not reach the target, so whatever
+				// follows a finished fade (such as switching a light off) must not run
+				if (!isCurrent()) return false
 			}
 			if (progress >= 1) return finish(true)
 			// Wait for the next tick on a fixed schedule, so a slow send doesn't add its time to every step,

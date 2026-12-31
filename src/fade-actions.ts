@@ -105,6 +105,18 @@ export const cancelColorFades = (
 	target: TargetOptions,
 ): void => cancelFades(host, COLOR_PREFIX, target)
 
+/**
+ * Stop the fades that would undo Lights off: color fades everywhere, and brightness fades on retail Twinkly
+ * lights, where a brightness step switches a light that is off back on (Pro ignores brightness while off).
+ */
+export const cancelFadesForOff = (
+	host: Pick<FadeHost, 'fader' | 'controller' | 'resolveDeviceId'>,
+	target: TargetOptions,
+): void => {
+	cancelColorFades(host, target)
+	if (host.controller.zeroBrightnessIsOff) cancelBrightnessFades(host, target)
+}
+
 const timing = (host: FadeHost, fadeSeconds: number) => ({
 	durationMs: fadeSeconds * MS_PER_SECOND,
 	stepMs: FADE_STEP_MS[host.controller.kind],

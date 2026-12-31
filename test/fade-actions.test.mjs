@@ -8,6 +8,7 @@ import {
 	brightnessFades,
 	cancelBrightnessFades,
 	cancelColorFades,
+	cancelFadesForOff,
 	colorFades,
 	isModePath,
 	setBrightness,
@@ -679,4 +680,72 @@ test('a replacement RGBW fade carries on from the actual last white step', async
 	const resumed = host.sentColor.slice(before)
 	assert.ok(resumed[0].white > 0 && resumed[0].white < reached)
 	assert.deepEqual(resumed.at(-1), color)
+})
+
+/** Let a running fade send a few steps before the test acts on it. */
+const letFadeRun = async (ticks = 6) => {
+	for (let i = 0; i < ticks; i++) await new Promise((resolve) => setImmediate(resolve))
+}
+
+test('Lights off on a retail light stops a running brightness fade, which would switch the light back on', async () => {
+	const host = retailHost()
+	const fade = setBrightness(host, TARGET, 20, 5)
+	await letFadeRun()
+	cancelFadesForOff(host, TARGET)
+	const sentAtOff = host.sentBrightness.length
+	assert.ok(sentAtOff > 0, 'the fade had started')
+	assert.equal(await fade, false)
+	assert.equal(host.sentBrightness.length, sentAtOff, 'no step after Lights off')
+})
+
+test('Lights off on a retail light also stops a fade out before it switches the light off itself', async () => {
+	const host = retailHost()
+	const fade = setBrightness(host, TARGET, 0, 5)
+	await letFadeRun()
+	cancelFadesForOff(host, TARGET)
+	assert.equal(await fade, false)
+	assert.equal(host.sentOff, 0)
+	assert.equal(host.state.mode, 'movie')
+})
+
+test('Lights off leaves a brightness fade running on controllers where brightness does not wake the light', async () => {
+	for (const kind of ['osc', 'rest']) {
+		const host = fakeHost({ brightness: 99, brightnessFilter: 'enabled' }, kind, false)
+		const fade = setBrightness(host, TARGET, 20, 5)
+		await letFadeRun()
+		cancelFadesForOff(host, TARGET)
+		assert.equal(await fade, true, kind)
+	}
+})
+
+test('Lights off still stops a running color fade', async () => {
+	const host = fakeHost({ mode: 'color', color: { red: 0, green: 0, blue: 255 } }, 'osc')
+	const fade = setColor(host, TARGET, { red: 255, green: 0, blue: 0 }, 5)
+	await letFadeRun()
+	cancelFadesForOff(host, TARGET)
+	assert.equal(await fade, false)
+})
+
+test('retail lights: a fade out replaced while its 1% step is on its way never sends the off command', async () => {
+	const host = retailHost({ brightness: 3 })
+	let release = () => {}
+	host.controller.brightness = async (_target, command) => {
+		host.sentBrightness.push(command)
+		if (command.value === 1) await new Promise((resolve) => (release = resolve))
+		return true
+	}
+	const fadeOut = setBrightness(host, TARGET, 0, 1)
+	await letFadeRun(12)
+	assert.deepEqual(sentValues(host).slice(-1), [1], 'the 1% step is waiting for its reply')
+	// The user starts a fade back up while that step is still in flight
+	host.controller.brightness = async (_target, command) => {
+		host.sentBrightness.push(command)
+		return true
+	}
+	const fadeUp = setBrightness(host, TARGET, 80, 1)
+	release()
+	assert.equal(await fadeOut, false)
+	assert.equal(await fadeUp, true)
+	assert.equal(host.sentOff, 0)
+	assert.equal(host.state.brightness, 80)
 })

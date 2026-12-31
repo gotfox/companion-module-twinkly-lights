@@ -42,10 +42,21 @@ export const initialState = (): AssumedState => ({
 export const colorVariable = (state: Pick<AssumedState, 'mode' | 'color'>): string =>
 	state.mode === 'color' && state.color !== null ? colorHex(state.color) : ''
 
+/**
+ * Some lights report the movie they play by name only. The name identifies it when exactly one effect in the
+ * list has it; with two of the same name there is no telling which is playing.
+ */
+function movieByName(name: string, movies: MovieInfo[]): MovieInfo | undefined {
+	const wanted = name.trim().toLowerCase()
+	if (!wanted) return undefined
+	const matches = movies.filter((m) => m.name.trim().toLowerCase() === wanted)
+	return matches.length === 1 ? matches[0] : undefined
+}
+
 /** Build state from a REST poll. The effect is reported by UUID; map it to a handle when the list has it. */
 export function stateFromController(mode: ModeInfo, brightness: BrightnessInfo, movies: MovieInfo[]): AssumedState {
 	const uuid = mode.effectUuid.toLowerCase()
-	const movie = uuid ? movies.find((m) => m.uuid.toLowerCase() === uuid) : undefined
+	const movie = uuid ? movies.find((m) => m.uuid.toLowerCase() === uuid) : movieByName(mode.effectName, movies)
 	return {
 		source: 'controller',
 		mode: mode.mode,

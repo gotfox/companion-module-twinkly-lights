@@ -19,6 +19,7 @@ import {
 	brightnessFades,
 	cancelBrightnessFades,
 	cancelColorFades,
+	cancelFadesForOff,
 	colorFades,
 	isModePath,
 	setBrightness,
@@ -113,7 +114,7 @@ export function UpdateActions(self: ModuleInstance): void {
 			description: 'Set application mode to off.',
 			options: [...targetFields],
 			callback: async ({ options }) => {
-				cancelColorFades(self, options) // a running color fade would switch the lights back on at its next step
+				cancelFadesForOff(self, options) // a running fade would switch the lights back on at its next step
 				if ((await self.controller.off(options)) && stateApplies(self, options))
 					self.setState({ mode: 'off', effect: '', effectName: '', playlistName: '', playlistUuid: '' })
 			},

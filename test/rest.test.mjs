@@ -281,6 +281,27 @@ test('polled state maps the effect UUID to a handle when known', async () => {
 	assert.equal(unknown.effect, 'NEW-UUID')
 })
 
+test('polled state finds the effect by name when the light reports a movie without a UUID', async () => {
+	const { stateFromController } = await import('../dist/state.js')
+	const bright = { filter: 'enabled', value: 30 }
+	const movies = [
+		{ handle: 7, name: 'Liquified', uuid: 'AAAA-1' },
+		{ handle: 8, name: 'Rotor', uuid: 'AAAA-2' },
+	]
+	const nameOnly = { mode: 'movie', effectName: 'Liquified', effectUuid: '', playlistName: '', playlistUuid: '' }
+	assert.equal(stateFromController(nameOnly, bright, movies).effect, '7')
+	assert.equal(stateFromController({ ...nameOnly, effectName: ' liquified ' }, bright, movies).effect, '7')
+	// Two effects with the same name: the name does not say which one is playing
+	const twins = [...movies, { handle: 9, name: 'Liquified', uuid: 'AAAA-3' }]
+	assert.equal(stateFromController(nameOnly, bright, twins).effect, '')
+	// A name nobody has, or no name at all
+	assert.equal(stateFromController({ ...nameOnly, effectName: 'Other' }, bright, movies).effect, '')
+	assert.equal(stateFromController({ ...nameOnly, effectName: '' }, bright, movies).effect, '')
+	// A UUID the list does not know is still reported as it is, and a known UUID wins over the name
+	assert.equal(stateFromController({ ...nameOnly, effectUuid: 'NEW' }, bright, movies).effect, 'NEW')
+	assert.equal(stateFromController({ ...nameOnly, effectUuid: 'aaaa-2' }, bright, movies).effect, '8')
+})
+
 test('parses the color reported in color mode, and ignores a missing or malformed one', () => {
 	const ok = { result: { code: 1000 } }
 	const body = { mode: 'color', color_config: { red: 255, green: 0, blue: 128, hue: 330 }, ...ok }

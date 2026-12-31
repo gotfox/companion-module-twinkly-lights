@@ -239,3 +239,28 @@ test('cancelAll() stops every running fade', async () => {
 	assert.equal(await a, false)
 	assert.equal(await b, false)
 })
+
+test('a fade cancelled while its last step is on its way does not report that it reached the target', async () => {
+	const fader = new Fader(fakeClock())
+	const result = await fader.run('c', [10], [0], { durationMs: 100, stepMs: 50 }, async (value) => {
+		if (value[0] === 0) fader.cancel('c')
+		return true
+	})
+	assert.equal(result, false)
+})
+
+test('a fade replaced while its last step is on its way does not report that it reached the target', async () => {
+	const fader = new Fader(fakeClock())
+	let second
+	const first = await fader.run('c', [10], [0], { durationMs: 100, stepMs: 50 }, async (value) => {
+		if (value[0] === 0) second = fader.run('c', [0], [50], { durationMs: 100, stepMs: 50 }, async () => true)
+		return true
+	})
+	assert.equal(first, false)
+	assert.equal(await second, true)
+})
+
+test('a fade that is not interrupted still reports that it reached the target', async () => {
+	const fader = new Fader(fakeClock())
+	assert.equal(await fader.run('c', [10], [0], { durationMs: 100, stepMs: 50 }, async () => true), true)
+})
