@@ -59,6 +59,22 @@ export class Fader {
 		return run?.last
 	}
 
+	/**
+	 * Mark this channel as busy with a one-off command that is being sent, so a newer command on the channel
+	 * replaces it just as it would replace a fade. The caller checks `isCurrent()` once the send is answered, to
+	 * see whether anything newer came in meanwhile, and calls `release()` when it is done.
+	 */
+	claim(channel: string, value: Vector): { isCurrent: () => boolean; release: () => void } {
+		const id = ++this.counter
+		this.runs.set(channel, { id, last: value })
+		return {
+			isCurrent: () => this.runs.get(channel)?.id === id,
+			release: () => {
+				if (this.runs.get(channel)?.id === id) this.runs.delete(channel)
+			},
+		}
+	}
+
 	/** The last value sent by the fade running on this channel, without stopping it. */
 	current(channel: string): Vector | undefined {
 		return this.runs.get(channel)?.last

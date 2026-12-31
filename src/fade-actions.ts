@@ -231,7 +231,14 @@ export async function setBrightness(
 	// Already dark: a brightness sent to a light that is off would switch it on, so only switch it off
 	if (aim.thenOff && from !== null && from <= aim.level) return finish()
 	// Also when there is nothing to fade: one command still switches the brightness filter on
-	return (await send(aim.level)) ? finish() : false
+	if (!aim.thenOff) return (await send(aim.level)) ? finish() : false
+	// Going dark takes two commands. Claim the channel meanwhile, so a newer brightness command replaces this
+	// one and the off that follows isn't sent after it
+	const claim = host.fader.claim(channel, [aim.level])
+	const sent = await send(aim.level)
+	const stillCurrent = claim.isCurrent()
+	claim.release()
+	return sent && stillCurrent ? finish() : false
 }
 
 /** Change brightness by `delta`. With a fade this becomes an absolute fade to the new level. */

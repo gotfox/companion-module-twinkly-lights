@@ -264,3 +264,31 @@ test('a fade that is not interrupted still reports that it reached the target', 
 	const fader = new Fader(fakeClock())
 	assert.equal(await fader.run('c', [10], [0], { durationMs: 100, stepMs: 50 }, async () => true), true)
 })
+
+test('claim() marks a channel busy with a one-off command until something else uses the channel', async () => {
+	const fader = new Fader(fakeClock())
+	const claim = fader.claim('b', [1])
+	assert.deepEqual(fader.current('b'), [1])
+	assert.equal(claim.isCurrent(), true)
+	fader.cancel('b')
+	assert.equal(claim.isCurrent(), false)
+
+	const replacedByFade = fader.claim('b', [1])
+	const run = fader.run('b', [1], [5], { durationMs: 0, stepMs: 50 }, async () => true)
+	assert.equal(replacedByFade.isCurrent(), false)
+	await run
+
+	const replacedByClaim = fader.claim('b', [1])
+	fader.claim('b', [2])
+	assert.equal(replacedByClaim.isCurrent(), false)
+})
+
+test('releasing a claim frees the channel, but never one that something newer has taken', () => {
+	const fader = new Fader(fakeClock())
+	fader.claim('b', [1]).release()
+	assert.equal(fader.current('b'), undefined)
+	const old = fader.claim('b', [1])
+	fader.claim('b', [2])
+	old.release()
+	assert.deepEqual(fader.current('b'), [2])
+})

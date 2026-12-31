@@ -749,3 +749,36 @@ test('retail lights: a fade out replaced while its 1% step is on its way never s
 	assert.equal(host.sentOff, 0)
 	assert.equal(host.state.brightness, 80)
 })
+
+test('retail lights: an instant change to 0 replaced by a newer brightness before its reply never switches the light off', async () => {
+	const host = retailHost()
+	let release = () => {}
+	host.controller.brightness = async (_target, command) => {
+		host.sentBrightness.push(command)
+		if (command.value === 1) await new Promise((resolve) => (release = resolve))
+		return true
+	}
+	const first = setBrightness(host, TARGET, 0, 0)
+	await letFadeRun(2)
+	assert.deepEqual(sentValues(host), [1], 'the 1% step is waiting for its reply')
+	host.controller.brightness = async (_target, command) => {
+		host.sentBrightness.push(command)
+		return true
+	}
+	const second = setBrightness(host, TARGET, 100, 0)
+	release()
+	assert.equal(await first, false)
+	assert.equal(await second, true)
+	assert.deepEqual(sentValues(host), [1, 100])
+	assert.equal(host.sentOff, 0)
+	assert.equal(host.state.brightness, 100)
+	assert.equal(host.state.mode, 'movie')
+})
+
+test('retail lights: an instant change to 0 that nothing interrupts still ends with the light off', async () => {
+	const host = retailHost()
+	assert.equal(await setBrightness(host, TARGET, 0, 0), true)
+	assert.deepEqual(sentValues(host), [1, 'off'])
+	// The claim is released, so the next fade starts from the level it left
+	assert.equal(host.fader.current('brightness:device'), undefined)
+})

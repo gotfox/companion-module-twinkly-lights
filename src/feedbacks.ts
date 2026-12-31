@@ -1,6 +1,6 @@
 import { clampByte, rgbFromNumber, sameColor } from './color.js'
 import type ModuleInstance from './main.js'
-import type { PlaylistInfo } from './rest-parse.js'
+import type { MovieInfo, PlaylistInfo } from './rest-parse.js'
 import type { AssumedState } from './state.js'
 
 export type FeedbacksSchema = {
@@ -41,6 +41,23 @@ export function playlistMatches(
 	return wanted.name === state.playlistName
 }
 
+/**
+ * Is this the effect that is playing? `want` is a handle, UUID or name. The state keeps the handle when the
+ * effect is in the list, so a UUID is looked up in the list to get its handle.
+ */
+export function effectMatches(
+	state: Pick<AssumedState, 'mode' | 'source' | 'effect' | 'effectName'>,
+	movies: readonly MovieInfo[],
+	want: string,
+): boolean {
+	const wanted = want.trim().toLowerCase()
+	const playing = state.mode === 'movie' || (state.mode === 'playlist' && state.source === 'controller')
+	if (!playing || wanted === '') return false
+	if (state.effect.toLowerCase() === wanted || state.effectName.toLowerCase() === wanted) return true
+	const byUuid = movies.find((m) => m.uuid.toLowerCase() === wanted)
+	return byUuid !== undefined && state.effect === String(byUuid.handle)
+}
+
 export function UpdateFeedbacks(self: ModuleInstance): void {
 	self.setFeedbackDefinitions({
 		mode_is: {
@@ -75,12 +92,7 @@ export function UpdateFeedbacks(self: ModuleInstance): void {
 			options: [
 				{ id: 'effect', type: 'textinput', label: 'Effect handle, UUID or name', default: '0', useVariables: true },
 			],
-			callback: (feedback) => {
-				const want = String(feedback.options.effect).trim().toLowerCase()
-				const s = self.state
-				const playing = s.mode === 'movie' || (s.mode === 'playlist' && s.source === 'controller')
-				return playing && want !== '' && (s.effect.toLowerCase() === want || s.effectName.toLowerCase() === want)
-			},
+			callback: (feedback) => effectMatches(self.state, self.content?.movies ?? [], String(feedback.options.effect)),
 		},
 		playlist_is: {
 			name: 'Playlist matches',
